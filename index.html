@@ -489,12 +489,12 @@ async function importExcel(){
   const buffer=await file.arrayBuffer();
   const archiveId=await swdArchiveOriginalFile(file,buffer);
   let rows;
-  const norm=x=>String(x??'').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[\\s_\\-./()]+/g,'');
-  const number=v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const z=typeof v==='number'?v:Number(String(v).trim().replace(/[$,\\s]/g,''));return Number.isFinite(z)?z:null;};
+  const norm=x=>String(x??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s_\-./()]+/g,'');
+  const number=v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const z=typeof v==='number'?v:Number(String(v).trim().replace(/[$,\s]/g,''));return Number.isFinite(z)?z:null;};
   if(file.name.toLowerCase().endsWith('.csv')){
-   const text=new TextDecoder().decode(buffer).replace(/^\\uFEFF/,'');
+   const text=new TextDecoder().decode(buffer).replace(/^\uFEFF/,'');
    const line=(x)=>{let out=[],v='',quoted=false;for(let i=0;i<x.length;i++){const ch=x[i];if(ch==='"'&&x[i+1]==='"'&&quoted){v+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===','&&!quoted){out.push(v);v='';}else v+=ch;}out.push(v);return out;};
-   const lines=text.split(/\\r?\\n/).filter(x=>x.trim());if(!lines.length)throw Error('CSV-gu waa madhan.');
+   const lines=text.split(/\r?\n/).filter(x=>x.trim());if(!lines.length)throw Error('CSV-gu waa madhan.');
    const headers=line(lines.shift()).map(x=>x.trim());rows=lines.map(x=>{const cells=line(x);return Object.fromEntries(headers.map((h,i)=>[h,cells[i]??'']));});
   }else{
    if(!window.XLSX)throw Error('Excel reader ma soo degin. Internet ku xir ama CSV isticmaal.');
@@ -513,7 +513,7 @@ async function importExcel(){
    if(ah===null||ad===null)issues.push({line,sqn,message:'AH ama AD maqan. Wax generation charge ah lagama xisaabin doono.',hard:false});
    const diff=ah!==null&&ad!==null?billMoney(ad-ah):null,hh=number(pick(row,'hh')),wg=number(pick(row,'wg')),invoice=number(pick(row,'invoice')),paid=number(pick(row,'paid'))||0;
    const opening=wg!==null?billMoney(wg):(invoice!==null?billMoney(invoice+(hh||0)):(diff!==null?billMoney(Math.max(0,diff)*SWD_GENERATION_RATE+(hh||0)):0));
-   accepted.push({SQN:sqn,name,zone,address:String(pick(row,'address')||''),tel:String(pick(row,'tel')||'').replace(/\\.0$/,''),ah,ad,difference:diff,price:SWD_GENERATION_RATE,billed:opening,paid,balance:billMoney(opening-paid),HH:hh,hhAdjustment:hh,WG:wg===null?opening:billMoney(wg),waterGeneration:wg===null?opening:billMoney(wg),invoiceAmount:invoice,billNo:String(pick(row,'billNo')||'').trim()||null,unbilled:opening<=0,payments:[],billHistory:[],ahTime:'',adTime:''});
+   accepted.push({SQN:sqn,name,zone,address:String(pick(row,'address')||''),tel:String(pick(row,'tel')||'').replace(/\.0$/,''),ah,ad,difference:diff,price:SWD_GENERATION_RATE,billed:opening,paid,balance:billMoney(opening-paid),HH:hh,hhAdjustment:hh,WG:wg===null?opening:billMoney(wg),waterGeneration:wg===null?opening:billMoney(wg),invoiceAmount:invoice,billNo:String(pick(row,'billNo')||'').trim()||null,unbilled:opening<=0,payments:[],billHistory:[],ahTime:'',adTime:''});
   });
   if(!accepted.length)throw Error('Xog sax ah lama helin. Hubi tiirarka SQN, Customer Name iyo Zone.');
   const existing=new Set(customers.map(c=>String(c.SQN))),added=accepted.filter(c=>!existing.has(c.SQN)).length,updated=accepted.length-added,hard=issues.filter(x=>x.hard),mode=document.getElementById('importMode').value==='add'?'add':'merge';
