@@ -643,24 +643,9 @@ window.loadZoneBillRows = function(){
       host.innerHTML='<p class="notice">Dooro Zone ama geli SQN si aad u raadiso macmiil gaar ah.</p>';
       return;
     }
-    const original=Array.isArray(DATA.customers)?DATA.customers:[];
     const live=Array.isArray(customers)?customers:[];
-    // Start with original records, then overlay current saved values by SQN.
-    // Also add live-only records (for example, the five newly imported customers).
-    const bySqn=new Map();
-    for(const c of original){
-      if(c && c.SQN!==undefined && c.SQN!==null) bySqn.set(String(c.SQN),{...c});
-    }
-    for(const c of live){
-      if(!c || c.SQN===undefined || c.SQN===null) continue;
-      const key=String(c.SQN);
-      const merged={...(bySqn.get(key)||{})};
-      for(const k of Object.keys(c)){
-        if(c[k]!==null && c[k]!==undefined && c[k]!=='' ) merged[k]=c[k];
-      }
-      bySqn.set(key,merged);
-    }
-    const all=[...bySqn.values()];
+    // Use saved records exactly as stored. Never refill a blank reading from the embedded roster.
+    const all=live.filter(c=>c && c.SQN!==undefined && c.SQN!==null).map(c=>({...c}));
     const list=all.filter(c=>{
       const inZone=!zone||String(c.zone||'').trim()===zone;
       const matches=!search||String(c.SQN||'').toLowerCase().includes(search)||String(c.name||'').toLowerCase().includes(search);
@@ -676,7 +661,7 @@ window.loadZoneBillRows = function(){
     const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const money=v=>(Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
     host.innerHTML=`
-      <div class="toolbar"><strong>${zone?'ZONE: '+esc(zone):'Natiijada raadinta SQN'}</strong><span>${list.length} macaamiil</span><span>Geli AD-ga cusub; Qiimo-ga macmiil kasta ayaa la adeegsanayaa.</span></div>
+      <div class="toolbar"><strong>${zone?'ZONE: '+esc(zone):'Natiijada raadinta SQN'}</strong><span>${list.length} macaamiil</span><span>Geli AD-ga cusub; tariff go’an oo $1.70/m³ ah ayaa la adeegsanayaa.</span></div>
       <div style="overflow-x:auto">
       <table class="bill-generation-table" style="width:100%;min-width:1050px;border-collapse:collapse">
        <thead><tr><th>#</th><th>SQN</th><th>Macmiilka</th><th>Guri / Address</th><th>Tel</th><th>AH (hore)</th><th>AD (cusub)</th><th>Farqi (M3)</th><th>Rate ($/m³)</th><th>Lacagta cusub</th><th>Haraagii hore</th><th>Wadar</th><th>B.Lambar</th><th>Action</th></tr></thead>
