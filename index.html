@@ -142,9 +142,8 @@ customers.forEach(c=>{
  const base=embeddedBySqn.get(String(c.SQN));
  if(base){
    if(!clean(c.zone)) c.zone=base.zone||'';
-   if(c.price==null||c.price===''||!(Number(c.price)>0)) c.price=base.price||1.7;
-   if((c.ah==null||c.ah==='')&&(base.ah!=null&&base.ah!=='')) c.ah=base.ah;
-   if((c.ad==null||c.ad==='')&&(base.ad!=null&&base.ad!=='')) c.ad=base.ad;
+   // Do not backfill missing meter readings or legacy customer rates from the embedded roster.
+   // Blank values may be intentional and must remain visible for validation.
  }
 });
 
@@ -301,7 +300,7 @@ function migrateOutstandingBillsTo170(){
    }
    const rawHH=c.HH??c.hhAdjustment??c.hh;
    if(rawHH!==undefined&&rawHH!==null&&rawHH!==''&&Number.isFinite(Number(rawHH))){c.HH=Number(rawHH);}
-   if(!(Number(c.price)>0))c.price=SWD_GENERATION_RATE;
+   // Keep legacy source rates untouched; new Generation bills use the fixed tariff helper.
    // Preserve billed, paid, balance history and all existing payment records.
    c[marker]=true;
    syncCustomerBalance(c);
