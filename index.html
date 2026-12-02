@@ -339,13 +339,13 @@ function loadZoneBillRows(){
  list.sort(numericSort);
  host.innerHTML=`<div class="toolbar"><b>ZONE: ${z}</b><span class="muted">${list.length} macaamiil</span><span class="muted">Qiime go’an: $1.70/m³. Geli A/dambe, kadib riix Generate Bill</span></div>
  <div class="tablewrap"><table class="bill-generation-table"><thead><tr><th>#</th><th>SQN</th><th>Macmiilka</th><th>Tel</th><th>A/Hore</th><th>A/dambe</th><th>Farqi</th><th>Rate ($/m³)</th><th>Lacagta</th><th>H/hore</th><th>Wadar</th><th>B.Lambar</th><th>Action</th></tr></thead><tbody>
- ${list.map((c,i)=>{let prev=(c.ad!==undefined&&c.ad!==null&&c.ad!=='')?Number(c.ad):((c.ah!==undefined&&c.ah!==null&&c.ah!=='')?Number(c.ah):'');let rate=getCustomerRate(c);let oldBal=Number(c.balance)||0;return `<tr data-sqn="${String(c.SQN).replace(/"/g,'&quot;')}"><td>${i+1}</td><td>${c.SQN}</td><td>${c.name||''}</td><td>${c.tel||c.phone||''}</td><td class="old-reading">${prev===''?'':prev}</td><td><input class="new-reading" type="number" min="${prev===''?0:prev}" step="0.01" placeholder="A/dambe" style="width:92px" oninput="calcZoneRow(this)"></td><td class="diff-cell">0</td><td class="rate">${rate.toFixed(2)}</td><td class="bill-cell">0.00 $</td><td class="old-balance">${fmt(oldBal)} $</td><td class="row-total">${fmt(oldBal)} $</td><td><input class="bill-number" type="text" placeholder="B.Lambar" value="" style="width:90px"></td><td><button class="primary" type="button" onclick="generateZoneBillRow(this)">Generate Bill</button></td></tr>`;}).join('')}
+ ${list.map((c,i)=>{let prev=(c.ad!==undefined&&c.ad!==null&&c.ad!=='')?Number(c.ad):((c.ah!==undefined&&c.ah!==null&&c.ah!=='')?Number(c.ah):'');let rate=SWD_GENERATION_RATE;let oldBal=Number(c.balance)||0;return `<tr data-sqn="${String(c.SQN).replace(/"/g,'&quot;')}"><td>${i+1}</td><td>${c.SQN}</td><td>${c.name||''}</td><td>${c.tel||c.phone||''}</td><td class="old-reading">${prev===''?'':prev}</td><td><input class="new-reading" type="number" min="${prev===''?0:prev}" step="0.01" placeholder="A/dambe" style="width:92px" oninput="calcZoneRow(this)"></td><td class="diff-cell">0</td><td class="rate">${rate.toFixed(2)}</td><td class="bill-cell">0.00 $</td><td class="old-balance">${fmt(oldBal)} $</td><td class="row-total">${fmt(oldBal)} $</td><td><input class="bill-number" type="text" placeholder="B.Lambar" value="" style="width:90px"></td><td><button class="primary" type="button" onclick="generateZoneBillRow(this)">Generate Bill</button></td></tr>`;}).join('')}
  </tbody></table></div><div class="toolbar"><b id="zoneBillTotalLegacy">Wadarta cusub: 0.00 $</b><button class="primary" onclick="applyZoneBill()">DALAC / XAQIIJI DHAMMAAN</button></div>`;
 }
 function billMoney(value){return Math.round((Number(value)+Number.EPSILON)*100)/100;}
 function calcZoneRow(input){
  let tr=input.closest('tr'),oldText=tr.querySelector('.old-reading').textContent.trim();
- let ah=oldText===''?null:Number(oldText),raw=input.value,ad=raw===''?null:Number(raw),sqn=tr.dataset.sqn,c=customers.find(x=>String(x.SQN)===String(sqn))||DATA.customers.find(x=>String(x.SQN)===String(sqn)),rate=getCustomerRate(c);
+ let ah=oldText===''?null:Number(oldText),raw=input.value,ad=raw===''?null:Number(raw),sqn=tr.dataset.sqn,c=customers.find(x=>String(x.SQN)===String(sqn))||DATA.customers.find(x=>String(x.SQN)===String(sqn)),rate=SWD_GENERATION_RATE;
  let diff=(ad===null||ah===null||!Number.isFinite(ad)||!Number.isFinite(ah)||ad<ah)?null:billMoney(ad-ah);
  let bill=(diff===null||!(rate>0))?null:billMoney(diff*rate);
  tr.querySelector('.diff-cell').textContent=raw!==''&&diff===null?'AD < AH':(diff===null?'0':diff.toFixed(2));
@@ -355,7 +355,7 @@ function calcZoneRow(input){
  let total=[...document.querySelectorAll('#billPreview tbody tr')].reduce((sum,row)=>{
    let v=row.querySelector('.new-reading').value,old=row.querySelector('.old-reading').textContent.trim();
    if(v===''||old==='')return sum;
-   let adValue=Number(v),ahValue=Number(old),sqn=row.dataset.sqn,c=customers.find(x=>String(x.SQN)===String(sqn))||DATA.customers.find(x=>String(x.SQN)===String(sqn)),r=getCustomerRate(c);
+   let adValue=Number(v),ahValue=Number(old),r=SWD_GENERATION_RATE;
    if(!Number.isFinite(adValue)||!Number.isFinite(ahValue)||adValue<ahValue||!(r>0))return sum;
    return sum+billMoney((adValue-ahValue)*r);
  },0);
@@ -387,7 +387,7 @@ function applyZoneBill(){
  const batchId=(entries[0].tr.querySelector('.bill-number')?.value||'').trim()||('ZONE-'+z+'-'+Date.now());
  const batchTime=billDate+' 12:00:00';
  const prepared=entries.map(({c,adText})=>{
-   const previous=getPreviousReading(c),next=Number(adText),rate=getCustomerRate(c);
+   const previous=getPreviousReading(c),next=Number(adText),rate=SWD_GENERATION_RATE;
    const diff=billMoney(next-Number(previous)),bill=billMoney(diff*rate);
    return {c,previous,next,rate,diff,bill};
  });
