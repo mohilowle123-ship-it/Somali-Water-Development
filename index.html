@@ -69,6 +69,8 @@ body[data-theme="dark"] .generation-row.balance-due{background:#3b2224;border-co
 body[data-theme="dark"] .generation-row .quick-payment input{background:#111827;color:#f8fafc;border-color:#475569}
 body[data-theme="dark"] .generation-row .quick-payment small{color:#cbd5e1}
 body[data-theme="dark"] .generation-row{box-shadow:none}
+@media(max-width:900px){.generation-row .gen-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.generation-row .gen-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.generation-row .quick-payment input,.generation-row .quick-payment button{font-size:13px}}
 body[data-theme="dark"] .generation-row .generation-header{border-bottom-color:#374151}
 body[data-theme="dark"] .generation-row .gen-data{background:#273449;border-color:#374151}
 body[data-theme="dark"] .generation-row .gen-data .muted{color:#cbd5e1}
@@ -254,7 +256,21 @@ function previewCalc(){let ah=Number(document.getElementById('eAH').value),ad=Nu
 function saveCustomer(sqn){let c=customers.find(x=>String(x.SQN)===String(sqn));if(!c)return;let ah=document.getElementById('eAH').value,ad=document.getElementById('eAD').value;const ahNum=ah===''?null:Number(ah),adNum=ad===''?null:Number(ad);if((ahNum!==null&&!Number.isFinite(ahNum))||(adNum!==null&&!Number.isFinite(adNum))||(ahNum!==null&&adNum!==null&&adNum<ahNum)){alert('Akhrisyadu waa khaldan yihiin. AD waa inuusan ka yaraan AH.');return;}const changed=String(c.ah??'')!==String(ahNum??'')||String(c.ad??'')!==String(adNum??'');if(changed){c.meterReadingHistory=Array.isArray(c.meterReadingHistory)?c.meterReadingHistory:[];c.meterReadingHistory.push({date:now(),ah:c.ah??null,ad:c.ad??null,difference:c.difference??null,source:'Manual edit snapshot'});}const oldAD=c.ad;c.ah=ahNum;c.ad=adNum;c.difference=ahNum!==null&&adNum!==null?adNum-ahNum:null;syncCustomerBalance(c);c.zone=document.getElementById('eZone').value.trim();c.address=document.getElementById('eAddress').value.trim();c.tel=document.getElementById('eTel').value.trim();c.ahTime=document.getElementById('eAHTime').value||c.ahTime||'';if(ad!==''&&(String(oldAD??'')!==String(ad)))c.adTime=now();saveAll();closeEdit();drawAll();}
 function closeEdit(){document.getElementById('editModal').classList.remove('show');}
 function openPay(sqn){let c=customers.find(x=>String(x.SQN)===String(sqn));if(!c)return;document.getElementById('payContent').innerHTML=`<p><b>SQN ${c.SQN} — ${c.name}</b></p><p>Lacagta la dalacay: <b>${fmt(c.billed)} $</b> · La bixiyey: <b>${fmt(c.paid)} $</b> · Haraaga: <b>${balanceText(syncCustomerBalance(c))}</b></p><div class="formgrid"><div class="field"><label>Lacagta uu bixiyey ($)</label><input id="pAmount" type="number" min="0.01" step="0.01" placeholder="Tusaale 10"></div><div class="field"><label>Taariikhda lacag bixinta</label><input id="pDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Habka lacag bixinta</label><select id="pMethod"><option>Cash</option><option>EVC Plus</option><option>Zaad</option><option>Bank</option><option>Other</option></select></div><div class="field"><label>Faahfaahin</label><input id="pNote" placeholder="Ikhtiyaari"></div></div><div class="right"><button onclick="closePay()">Ka noqo</button><button class="primary" onclick="savePayment('${clean(c.SQN)}')">Kaydi lacagta</button></div><h4>Taariikhda lacagaha la bixiyey</h4><div class="tablewrap"><table><thead><tr><th>Taariikh</th><th>Lacag</th><th>Hab</th><th>Faahfaahin</th><th>Receipt</th></tr></thead><tbody>${(c.payments||[]).map((p,i)=>`<tr><td>${p.date}</td><td>${fmt(p.amount)} $</td><td>${p.method}</td><td>${p.note||''}</td><td>${p.cancelled?'<span class="badge">CANCELLED</span>':'<button class="danger smallbtn" onclick="cancelReceipt(\''+clean(c.SQN)+'\','+i+')">Cancel Receipt</button>'}</td></tr>`).join('')||'<tr><td colspan="5">Weli lacag lama diiwaangelin.</td></tr>'}</tbody></table></div>`;document.getElementById('payModal').classList.add('show');}
-function recordQuickPayment(sqn){let c=customers.find(x=>String(x.SQN)===String(sqn));let input=document.getElementById('quickPaid-'+sqn);let amount=Number(input?input.value:0);if(!c||!Number.isFinite(amount)||amount<=0){alert('Geli lacag sax ah oo ka weyn eber.');return;}let stamp=now();let p={id:Date.now()+Math.random(),amount:billMoney(amount),date:stamp.slice(0,10),method:'Cash',note:'Quick payment from customer card',createdAt:stamp,collector:currentCollectorName()};c.payments=c.payments||[];c.payments.push(p);c.paid=billMoney(n(c.paid)+p.amount);syncCustomerBalance(c);saveAll();drawAll();alert('Lacagta waa la diiwaangeliyey. Haraaga cusub: if(!(amount>0)){alert('Geli lacag sax ah.');return;}let p={amount,date:document.getElementById('pDate').value,method:document.getElementById('pMethod').value,note:document.getElementById('pNote').value.trim(),createdAt:now(),collector:currentCollectorName()};c.payments=c.payments||[];p.id=Date.now()+Math.random();c.payments.push(p);c.paid=n(c.paid)+amount;syncCustomerBalance(c);saveAll();closePay();drawAll();alert('Lacagta waa la kaydiyey.');}
+function recordQuickPayment(sqn){
+ let c=customers.find(x=>String(x.SQN)===String(sqn));
+ let input=document.getElementById('quickPaid-'+sqn);
+ let amount=Number(input?input.value:0);
+ if(!c||!Number.isFinite(amount)||amount<=0){alert('Geli lacag sax ah oo ka weyn eber.');return;}
+ let stamp=now();
+ let p={id:Date.now()+Math.random(),amount:billMoney(amount),date:stamp.slice(0,10),method:'Cash',note:'Quick payment from customer card',createdAt:stamp,collector:currentCollectorName()};
+ c.payments=c.payments||[];
+ c.payments.push(p);
+ c.paid=billMoney(n(c.paid)+p.amount);
+ syncCustomerBalance(c);
+ saveAll();
+ drawAll();
+ alert('Lacagta waa la diiwaangeliyey. Haraaga cusub: $'+money2(c.balance));
+}
 function cancelReceipt(sqn,index,fromReport=false){
  let c=customers.find(x=>String(x.SQN)===String(sqn)),p=c&&c.payments&&c.payments[index];
  if(!p||p.cancelled)return;
