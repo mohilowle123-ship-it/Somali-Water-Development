@@ -548,9 +548,10 @@ async function importExcel(){
   const accepted=[],issues=[],seen=new Set();
   rows.forEach((row,i)=>{
    const sqn=String(pick(row,'sqn')??'').trim(),name=String(pick(row,'name')??'').trim(),zone=String(pick(row,'zone')??'').trim(),line=i+2;
-   // Ignore trailing totals, notes, and non-customer rows that have no customer identity fields.
-   // A partially populated customer row is still reported as a validation error.
+   // Ignore blank rows and explicit workbook total rows, but keep validating partially populated customer rows.
    if(!sqn&&!name&&!zone)return;
+   const isTotalRow=(!sqn||!name||!zone)&&Object.values(row).some(v=>/^(?:grand\\s+)?total\\s*:?$/i.test(String(v??'').trim()));
+   if(isTotalRow)return;
    if(!sqn||!name||!zone){issues.push({line,sqn:sqn||'—',message:'SQN, magaca iyo Zone waa waajib',hard:true});return;}
    if(seen.has(sqn)){issues.push({line,sqn,message:'SQN-kan wuxuu ku celceliyey workbook-ka',hard:true});return;}seen.add(sqn);
    const ahRaw=pick(row,'ah'),adRaw=pick(row,'ad'),paidRaw=pick(row,'paid'),ah=number(ahRaw),ad=number(adRaw),paidValue=number(paidRaw);
