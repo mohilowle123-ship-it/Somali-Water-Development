@@ -660,22 +660,22 @@ function drawReports(){
  let t=totals();
  const allPayments=getAllPaymentRows();
  const reportPaid=swdIsSuperAdmin?allPayments.filter(p=>!p.cancelled).reduce((sum,p)=>sum+p.amount,0):t.paid;
- document.getElementById('reportStats').innerHTML=card('Wadarta macaamiisha',customers.length)+card('Billed',customers.filter(c=>!c.unbilled).length)+card('Unbilled',customers.filter(c=>c.unbilled).length)+card('Wadarta la dalacay',fmt(t.billed)+' $')+card('Wadarta la bixiyey',fmt(reportPaid)+' )+card('Wadarta haraaga',fmt(t.balance)+' $')+card('Ballamo sugaya',appointments.filter(a=>a.status==='Sugaya').length);
+ document.getElementById('reportStats').innerHTML=card('Wadarta macaamiisha',customers.length)+card('Billed',customers.filter(c=>!c.unbilled).length)+card('Unbilled',customers.filter(c=>c.unbilled).length)+card('Wadarta la dalacay',fmt(t.billed)+' $')+card('Wadarta la bixiyey',fmt(reportPaid)+' $')+card('Wadarta haraaga',fmt(t.balance)+' $')+card('Ballamo sugaya',appointments.filter(a=>a.status==='Sugaya').length);
  const isAdmin=!!swdIsSuperAdmin;
  const lockedZone='';
  const zoneSelect=document.getElementById('zoneReportZone'),collectorSelect=document.getElementById('zoneReportCollector');
 
  const allowedCustomers=customers;
  const zones=[...new Set(allowedCustomers.map(c=>clean(c.zone)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const collectorNames=[...new Set([...(collectors||[]).filter(c=>isAdmin||(lockedZone&&clean(c.zone)===lockedZone)).map(c=>clean(c.name)),...allPayments.filter(p=>isAdmin||(lockedZone&&clean(p.zone)===lockedZone)).map(p=>clean(p.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const collectorNames=[...new Set([...(collectors||[]).filter(c=>isAdmin||!lockedZone||clean(c.zone)===lockedZone).map(c=>clean(c.name)),...allPayments.filter(p=>isAdmin||!lockedZone||clean(p.zone)===lockedZone).map(p=>clean(p.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
  if(zoneSelect){const old=zoneSelect.value;zoneSelect.innerHTML='<option value="">Dhammaan Zone-yada</option>'+zones.map(z=>'<option value="'+z.replace(/"/g,'&quot;')+'">'+z+'</option>').join('');zoneSelect.disabled=!isAdmin;if(isAdmin)zoneSelect.value=zones.includes(old)?old:'';else zoneSelect.value=lockedZone||'';}
  if(collectorSelect){const old=collectorSelect.value;collectorSelect.innerHTML='<option value="">Dhammaan Collectors</option>'+collectorNames.map(nm=>'<option value="'+nm.replace(/"/g,'&quot;')+'">'+nm+'</option>').join('');collectorSelect.value=collectorNames.includes(old)?old:'';}
  const zone=zoneSelect?.value||'',collector=collectorSelect?.value||'',from=document.getElementById('zoneReportFrom')?.value||'',to=document.getElementById('zoneReportTo')?.value||'';
- const payments=allPayments.filter(p=>!p.cancelled&&(!from||!p.date||p.date>=from)&&(!to||!p.date||p.date<=to)&&(!from||!to||from<=to)&&(isAdmin||(lockedZone&&clean(p.zone)===lockedZone))&&(!zone||clean(p.zone)===zone)&&(!collector||clean(p.collector)===collector));
+ const payments=allPayments.filter(p=>!p.cancelled&&(!from||!p.date||p.date>=from)&&(!to||!p.date||p.date<=to)&&(!from||!to||from<=to)&&(isAdmin||!lockedZone||clean(p.zone)===lockedZone)&&(!zone||clean(p.zone)===zone)&&(!collector||clean(p.collector)===collector));
  const groups={};
  payments.forEach(p=>{const key=(clean(p.zone)||'Aan la cayimin')+'|'+(clean(p.collector)||'Aan la diiwaangelin');if(!groups[key])groups[key]={zone:clean(p.zone)||'Aan la cayimin',collector:clean(p.collector)||'Aan la diiwaangelin',paid:0,customers:new Set()};groups[key].paid+=p.amount;groups[key].customers.add(p.sqn);});
  const customerBySqn=new Map(allowedCustomers.map(c=>[String(c.SQN),c]));
- const rows=Object.values(groups).map(g=>{const linked=[...g.customers].map(id=>customerBySqn.get(String(id))).filter(Boolean);const billed=linked.reduce((v,c)=>v+n(c.billed),0);const unbilled=linked.filter(c=>c.unbilled).length;return {...g,count:g.customers.size,billed,balance:billed-g.paid,unbilled};}).sort((a,b)=>a.zone.localeCompare(b.zone,undefined,{numeric:true})||a.collector.localeCompare(b.collector));
+ const rows=Object.values(groups).map(g=>{const linked=[...g.customers].map(id=>customerBySqn.get(String(id))).filter(Boolean);const billed=linked.reduce((v,c)=>v+n(c.billed),0);const unbilled=linked.filter(c=>c.unbilled).length;const hasUnlinked=linked.length<g.customers.size;return {...g,count:g.customers.size,billed,balance:hasUnlinked?null:billed-g.paid,unbilled};}).sort((a,b)=>a.zone.localeCompare(b.zone,undefined,{numeric:true})||a.collector.localeCompare(b.collector));
  document.getElementById('zoneReport').innerHTML=rows.map(v=>'<tr><td>'+v.zone+'</td><td>'+v.collector+'</td><td>'+v.count+'</td><td>'+fmt(v.billed)+' $</td><td>'+fmt(v.paid)+' $</td><td>'+fmt(v.balance)+' $</td><td>'+v.unbilled+'</td></tr>').join('')||'<tr><td colspan="7" class="empty">Xog ku habboon shaandheeyayaasha lama helin.</td></tr>';
 }
 )+card('Wadarta haraaga',fmt(t.balance)+' $')+card('Ballamo sugaya',appointments.filter(a=>a.status==='Sugaya').length);
@@ -685,15 +685,15 @@ function drawReports(){
  const allPayments=getAllPaymentRows();
  const allowedCustomers=customers;
  const zones=[...new Set(allowedCustomers.map(c=>clean(c.zone)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const collectorNames=[...new Set([...(collectors||[]).filter(c=>isAdmin||(lockedZone&&clean(c.zone)===lockedZone)).map(c=>clean(c.name)),...allPayments.filter(p=>isAdmin||(lockedZone&&clean(p.zone)===lockedZone)).map(p=>clean(p.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const collectorNames=[...new Set([...(collectors||[]).filter(c=>isAdmin||!lockedZone||clean(c.zone)===lockedZone).map(c=>clean(c.name)),...allPayments.filter(p=>isAdmin||!lockedZone||clean(p.zone)===lockedZone).map(p=>clean(p.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
  if(zoneSelect){const old=zoneSelect.value;zoneSelect.innerHTML='<option value="">Dhammaan Zone-yada</option>'+zones.map(z=>'<option value="'+z.replace(/"/g,'&quot;')+'">'+z+'</option>').join('');zoneSelect.disabled=!isAdmin;if(isAdmin)zoneSelect.value=zones.includes(old)?old:'';else zoneSelect.value=lockedZone||'';}
  if(collectorSelect){const old=collectorSelect.value;collectorSelect.innerHTML='<option value="">Dhammaan Collectors</option>'+collectorNames.map(nm=>'<option value="'+nm.replace(/"/g,'&quot;')+'">'+nm+'</option>').join('');collectorSelect.value=collectorNames.includes(old)?old:'';}
  const zone=zoneSelect?.value||'',collector=collectorSelect?.value||'',from=document.getElementById('zoneReportFrom')?.value||'',to=document.getElementById('zoneReportTo')?.value||'';
- const payments=allPayments.filter(p=>!p.cancelled&&(!from||!p.date||p.date>=from)&&(!to||!p.date||p.date<=to)&&(!from||!to||from<=to)&&(isAdmin||(lockedZone&&clean(p.zone)===lockedZone))&&(!zone||clean(p.zone)===zone)&&(!collector||clean(p.collector)===collector));
+ const payments=allPayments.filter(p=>!p.cancelled&&(!from||!p.date||p.date>=from)&&(!to||!p.date||p.date<=to)&&(!from||!to||from<=to)&&(isAdmin||!lockedZone||clean(p.zone)===lockedZone)&&(!zone||clean(p.zone)===zone)&&(!collector||clean(p.collector)===collector));
  const groups={};
  payments.forEach(p=>{const key=(clean(p.zone)||'Aan la cayimin')+'|'+(clean(p.collector)||'Aan la diiwaangelin');if(!groups[key])groups[key]={zone:clean(p.zone)||'Aan la cayimin',collector:clean(p.collector)||'Aan la diiwaangelin',paid:0,customers:new Set()};groups[key].paid+=p.amount;groups[key].customers.add(p.sqn);});
  const customerBySqn=new Map(allowedCustomers.map(c=>[String(c.SQN),c]));
- const rows=Object.values(groups).map(g=>{const linked=[...g.customers].map(id=>customerBySqn.get(String(id))).filter(Boolean);const billed=linked.reduce((v,c)=>v+n(c.billed),0);const unbilled=linked.filter(c=>c.unbilled).length;return {...g,count:g.customers.size,billed,balance:billed-g.paid,unbilled};}).sort((a,b)=>a.zone.localeCompare(b.zone,undefined,{numeric:true})||a.collector.localeCompare(b.collector));
+ const rows=Object.values(groups).map(g=>{const linked=[...g.customers].map(id=>customerBySqn.get(String(id))).filter(Boolean);const billed=linked.reduce((v,c)=>v+n(c.billed),0);const unbilled=linked.filter(c=>c.unbilled).length;const hasUnlinked=linked.length<g.customers.size;return {...g,count:g.customers.size,billed,balance:hasUnlinked?null:billed-g.paid,unbilled};}).sort((a,b)=>a.zone.localeCompare(b.zone,undefined,{numeric:true})||a.collector.localeCompare(b.collector));
  document.getElementById('zoneReport').innerHTML=rows.map(v=>'<tr><td>'+v.zone+'</td><td>'+v.collector+'</td><td>'+v.count+'</td><td>'+fmt(v.billed)+' $</td><td>'+fmt(v.paid)+' $</td><td>'+fmt(v.balance)+' $</td><td>'+v.unbilled+'</td></tr>').join('')||'<tr><td colspan="7" class="empty">Xog ku habboon shaandheeyayaasha lama helin.</td></tr>';
 }
 function currentCollectorName(){
@@ -751,7 +751,7 @@ function drawDailyCollection(){
  if(zoneSelect){const old=zoneSelect.value;zoneSelect.innerHTML='<option value="">Dhammaan Zone-yada</option>'+zoneOptions.map(z=>'<option value="'+z.replace(/"/g,'&quot;')+'">'+z+'</option>').join('');if(isAdmin){zoneSelect.disabled=false;zoneSelect.value=zoneOptions.includes(old)?old:'';}else{zoneSelect.disabled=true;zoneSelect.value=lockedZone||'__NO_ASSIGNED_ZONE__';}}
  if(collectorSelect){const old=collectorSelect.value;collectorSelect.innerHTML='<option value="">Dhammaan Collectors</option>'+collectorOptions.map(nm=>'<option value="'+nm.replace(/"/g,'&quot;')+'">'+nm+'</option>').join('');collectorSelect.disabled=false;collectorSelect.value=collectorOptions.includes(old)?old:'';}
  const zone=zoneSelect?.value||'',collector=collectorSelect?.value||'',from=document.getElementById('dailyCollectionFrom')?.value||'',to=document.getElementById('dailyCollectionTo')?.value||'';
- const scoped=all.filter(r=>isAdmin||(lockedZone&&clean(r.zone)===lockedZone));
+ const scoped=all;
  const rows=scoped.filter(r=>!r.cancelled&&(!zone||clean(r.zone)===zone)&&(!collector||clean(r.collector)===collector)&&(!from||!r.date||r.date>=from)&&(!to||!r.date||r.date<=to)&&(!from||!to||from<=to));
  const daily={};rows.forEach(r=>{const d=r.date||'Taariikh lama gelin',key=d+'|'+clean(r.zone)+'|'+clean(r.collector);if(!daily[key])daily[key]={date:d,zone:clean(r.zone)||'—',collector:clean(r.collector)||'Aan la diiwaangelin',count:0,total:0};daily[key].count++;daily[key].total+=r.amount;});
  const days=Object.values(daily).sort((a,b)=>b.date.localeCompare(a.date)||a.zone.localeCompare(b.zone)||a.collector.localeCompare(b.collector));
