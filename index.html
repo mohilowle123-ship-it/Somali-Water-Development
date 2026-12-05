@@ -797,12 +797,16 @@ let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = fal
  function loadCloud(){
    swdHydrating=true;
    return Promise.all([
-     swdSupabase.from('swd_customers').select('sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id),
-     swdSupabase.from('swd_appointments').select('appointment_data').eq('owner_id',swdUser.id)
+     swdSupabase.from('swd_customers').select('owner_id,sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id),
+     swdSupabase.from('swd_appointments').select('owner_id,appointment_data').eq('owner_id',swdUser.id)
    ]).then(async ([cr,ar])=>{
      if(cr.error) throw cr.error; if(ar.error) throw ar.error;
-     const cloudRows=(cr.data||[]).map(r=>r.customer_data).filter(Boolean);
-     swdCloudVersions=new Map((cr.data||[]).map(r=>[String(r.sqn),r.updated_at||null]));
+     // Enforce account separation again in the browser: never hydrate another user's rows,
+     // even if a database policy is accidentally too permissive.
+     const ownedCustomerRows=(cr.data||[]).filter(r=>String(r.owner_id||'')===String(swdUser.id));
+     const ownedAppointmentRows=(ar.data||[]).filter(r=>String(r.owner_id||'')===String(swdUser.id));
+     const cloudRows=ownedCustomerRows.map(r=>r.customer_data).filter(Boolean);
+     swdCloudVersions=new Map(ownedCustomerRows.map(r=>[String(r.sqn),r.updated_at||null]));
      const cloudMap=new Map(cloudRows.map(x=>[String(x.SQN),x]));
      const cloudVersionKey='swdCloudDataVersion_'+swdUser.id;
      // Only the Super Admin account receives the built-in legacy roster.
@@ -811,7 +815,7 @@ let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = fal
      customers=needsRosterMigration
        ? [...DATA.customers.map(base=>mergeFreshCustomer(base,cloudMap.get(String(base.SQN)))),...cloudRows.filter(c=>!DATA.customers.some(base=>String(base.SQN)===String(c.SQN)))]
        : cloudRows;
-     appointments=(ar.data||[]).map(r=>r.appointment_data).filter(Boolean);
+     appointments=ownedAppointmentRows.map(r=>r.appointment_data).filter(Boolean);
      customers.sort((a,b)=>String(a.zone||'').localeCompare(String(b.zone||''),undefined,{numeric:true})||numericSort(a,b));
      const migratedCount=migrateOutstandingBillsTo170();
      customers.forEach(syncCustomerBalance);
