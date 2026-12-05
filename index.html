@@ -311,6 +311,13 @@ async function recordQuickPayment(sqn){
  }).select('id,customer_owner_id,customer_sqn,collector_user_id,collector_name,customer_name,zone,amount,payment_date,method,note,cancelled,cancel_reason,cancelled_at,cancelled_by,created_at').single();
  if(error){alert('Lacagta lama kaydin karin: '+error.message);return;}
  p.ledgerId=ledger.id;p.id=ledger.id;c.payments=c.payments||[];c.payments.push(p);
+ // Freeze the previous-generation balance before the first payment changes the live balance.
+ // Once captured, this historical value is never recalculated from the remaining balance.
+ if(c.lastGenerationPreviousBalance===undefined||c.lastGenerationPreviousBalance===null){
+  const latestBill=Array.isArray(c.billHistory)?[...c.billHistory].reverse().find(b=>!b.cancelled):null;
+  const latestCharge=billMoney(c.lastGenerationCharge??latestBill?.billed??0);
+  c.lastGenerationPreviousBalance=billMoney(syncCustomerBalance(c)-latestCharge);
+ }
  c.paid=billMoney(n(c.paid)+p.amount);syncCustomerBalance(c);
  swdPaymentRows=[ledger,...(swdPaymentRows||[])];saveAll();drawAll();
  alert('Lacagta waa la diiwaangeliyey. Haraaga cusub: $'+money2(c.balance));
