@@ -332,6 +332,21 @@ async function cancelReceipt(sqn,index,fromReport=false){
  c.paid=(c.payments||[]).filter(x=>!x.cancelled).reduce((sum,x)=>sum+n(x.amount),0);syncCustomerBalance(c);
  saveAll();drawAll();if(fromReport){drawCashReport();}else{openPay(sqn);}
 }
+async function savePayment(sqn){
+ let c=customers.find(x=>String(x.SQN)===String(sqn));
+ const amount=Number(document.getElementById('pAmount')?.value||0),date=document.getElementById('pDate')?.value||now().slice(0,10),method=document.getElementById('pMethod')?.value||'Cash',note=clean(document.getElementById('pNote')?.value||'');
+ if(!c||!Number.isFinite(amount)||amount<=0){alert('Geli lacag sax ah oo ka weyn eber.');return;}
+ if(!swdUser||!swdSupabase){alert('Akoonka online-ka lama xaqiijin. Dib u gal app-ka.');return;}
+ const collectorName=currentCollectorName(),p={amount:billMoney(amount),date,method,note,createdAt:now(),collector:collectorName};
+ const {data:ledger,error}=await swdSupabase.from('swd_payments').insert({
+  customer_owner_id:swdUser.id,customer_sqn:String(c.SQN),collector_user_id:swdUser.id,collector_name:collectorName,
+  customer_name:clean(c.name),zone:clean(c.zone),amount:p.amount,payment_date:p.date,method:p.method,note:p.note
+ }).select('id,customer_owner_id,customer_sqn,collector_user_id,collector_name,customer_name,zone,amount,payment_date,method,note,cancelled,cancel_reason,cancelled_at,cancelled_by,created_at').single();
+ if(error){alert('Lacagta lama kaydin karin: '+error.message);return;}
+ p.ledgerId=ledger.id;p.id=ledger.id;c.payments=c.payments||[];c.payments.push(p);
+ swdPaymentRows=[ledger,...(swdPaymentRows||[])];saveAll();closePay();drawAll();
+ alert('Lacagta waa la diiwaangeliyey; Wadarta Haraa si automatic ah ayaa looga jaray.');
+}
 function closePay(){document.getElementById('payModal').classList.remove('show');}
 function openNewCustomer(){['nSQN','nName','nZone','nAddress','nTel','nAH','nAD'].forEach(id=>document.getElementById(id).value='');/* Tariff is fixed at $1.70/m³. */document.getElementById('nBilled').value='';document.getElementById('newCustomerModal').classList.add('show');}
 function closeNewCustomer(){document.getElementById('newCustomerModal').classList.remove('show');}
