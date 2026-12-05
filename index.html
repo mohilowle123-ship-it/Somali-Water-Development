@@ -550,7 +550,7 @@ async function importExcel(){
    const sqn=String(pick(row,'sqn')??'').trim(),name=String(pick(row,'name')??'').trim(),zone=String(pick(row,'zone')??'').trim(),line=i+2;
    // Ignore blank rows and explicit workbook total rows, but keep validating partially populated customer rows.
    if(!sqn&&!name&&!zone)return;
-   const isTotalRow=(!sqn||!name||!zone)&&Object.values(row).some(v=>/^(?:grand\\s+)?total\\s*:?$/i.test(String(v??'').trim()));
+   const isTotalRow=(!sqn||!name||!zone)&&Object.values(row).some(v=>/^(?:grand\s+)?total\s*:?$/i.test(String(v??'').trim()));
    if(isTotalRow)return;
    if(!sqn||!name||!zone){issues.push({line,sqn:sqn||'—',message:'SQN, magaca iyo Zone waa waajib',hard:true});return;}
    if(seen.has(sqn)){issues.push({line,sqn,message:'SQN-kan wuxuu ku celceliyey workbook-ka',hard:true});return;}seen.add(sqn);
