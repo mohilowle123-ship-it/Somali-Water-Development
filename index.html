@@ -258,7 +258,7 @@ function drawCollectorReport(){
  const body=document.getElementById('collectorReportBody');if(!body)return;
  const zone=document.getElementById('collectorReportZone')?.value||'';const q=(document.getElementById('collectorReportSearch')?.value||'').toLowerCase().trim();
  const list=customers.filter(c=>(!zone||clean(c.zone)===zone)&&[c.SQN,c.name,c.address].join(' ').toLowerCase().includes(q)).sort((a,b)=>numericSort(a,b));
- body.innerHTML=list.map((c,i)=>{const ah=(c.ah!==undefined&&c.ah!==null&&c.ah!==''?Number(c.ah):getPreviousReading(c)),rawHH=hhValue(c),hh=(rawHH===null||rawHH===undefined||rawHH===''?0:Number(rawHH)),ad=Number.isFinite(Number(c.ad))&&c.ad!==null&&c.ad!==''?Number(c.ad):'';return `<tr data-sqn="${clean(c.SQN)}"><td>${i+1}</td><td>${clean(c.SQN)}</td><td>${clean(c.name)}</td><td>${clean(c.address)}</td><td class="cr-ah">${ah===''?'—':fmt(ah)}</td><td><input class="cr-ad cr-blank" type="number" min="0" step="0.01" inputmode="decimal" aria-label="AD cusub ${clean(c.SQN)}" placeholder="Geli AD" value="${ad}" oninput="calculateCollectorRow(this)" onchange="calculateCollectorRow(this)"></td><td class="cr-rate" data-rate="${SWD_GENERATION_RATE}">${money2(SWD_GENERATION_RATE)}</td><td class="cr-hh" data-value="${hh}">${money2(hh)}</td><td class="cr-wg">${money2(Number(c.WG??c.waterGeneration??c.billed)||0)}</td><td><input class="cr-money" type="text" value="—" readonly aria-label="Lacagta cusub si automatic ah loo xisaabiyey"></td><td><input class="cr-balance cr-money" type="text" value="—" readonly aria-label="Haraaga cusub HH iyo lacagta cusub la isku daray"></td><td></td></tr>`;}).join('')||'<tr><td colspan="12" class="empty">Macmiil lama helin.</td></tr>';body.querySelectorAll('.cr-ad').forEach(input=>{if(input.value.trim())calculateCollectorRow(input);});
+ body.innerHTML=list.map((c,i)=>{const reportAH=c.collectorReportImportSource?c.collectorReportAH:c.ah,reportAD=c.collectorReportImportSource?c.collectorReportAD:c.ad,reportHH=c.collectorReportImportSource?c.collectorReportHH:hhValue(c),reportWG=c.collectorReportImportSource?c.collectorReportWG:(c.WG??c.waterGeneration??c.billed),ah=(reportAH!==undefined&&reportAH!==null&&reportAH!==''?Number(reportAH):getPreviousReading(c)),rawHH=reportHH,hh=(rawHH===null||rawHH===undefined||rawHH===''?0:Number(rawHH)),ad=Number.isFinite(Number(reportAD))&&reportAD!==null&&reportAD!==''?Number(reportAD):'';return `<tr data-sqn="${clean(c.SQN)}"><td>${i+1}</td><td>${clean(c.SQN)}</td><td>${clean(c.name)}</td><td>${clean(c.address)}</td><td class="cr-ah">${ah===''?'—':fmt(ah)}</td><td><input class="cr-ad cr-blank" type="number" min="0" step="0.01" inputmode="decimal" aria-label="AD cusub ${clean(c.SQN)}" placeholder="Geli AD" value="${ad}" oninput="calculateCollectorRow(this)" onchange="calculateCollectorRow(this)"></td><td class="cr-rate" data-rate="${SWD_GENERATION_RATE}">${money2(SWD_GENERATION_RATE)}</td><td class="cr-hh" data-value="${hh}">${money2(hh)}</td><td class="cr-wg">${money2(Number(reportWG)||0)}</td><td><input class="cr-money" type="text" value="—" readonly aria-label="Lacagta cusub si automatic ah loo xisaabiyey"></td><td><input class="cr-balance cr-money" type="text" value="—" readonly aria-label="Haraaga cusub HH iyo lacagta cusub la isku daray"></td><td></td></tr>`;}).join('')||'<tr><td colspan="12" class="empty">Macmiil lama helin.</td></tr>';body.querySelectorAll('.cr-ad').forEach(input=>{if(input.value.trim())calculateCollectorRow(input);});
 }
 function calculateCollectorRow(input){
  const row=input.closest('tr');if(!row)return;
@@ -605,12 +605,14 @@ function commitExcelImport(){
   const old=map.get(row.SQN);
   if(old){
    if(staged.mode==='add'){skipped++;return;}
-   old.name=row.name;old.zone=row.zone;old.address=row.address||old.address||'';old.tel=row.tel||old.tel||'';
-   old.ah=row.ah;old.ad=row.ad;old.difference=row.difference;
    if(staged.target==='collectorreport'){
-    old.HH=row.HH;old.hhAdjustment=row.hhAdjustment;old.WG=row.WG;old.waterGeneration=row.waterGeneration;
+    old.name=row.name;old.zone=row.zone;old.address=row.address||old.address||'';old.tel=row.tel||old.tel||'';
+    old.collectorReportAH=row.ah;old.collectorReportAD=row.ad;old.collectorReportDifference=row.difference;
+    old.collectorReportHH=row.HH;old.collectorReportWG=row.WG;old.collectorReportWaterGeneration=row.waterGeneration;
     old.collectorReportImportSource=staged.fileName;old.collectorReportImportedAt=now();
    }else{
+    old.name=row.name;old.zone=row.zone;old.address=row.address||old.address||'';old.tel=row.tel||old.tel||'';
+    old.ah=row.ah;old.ad=row.ad;old.difference=row.difference;
     old.price=SWD_GENERATION_RATE;old.HH=row.HH;old.hhAdjustment=row.hhAdjustment;old.WG=row.WG;old.waterGeneration=row.waterGeneration;old.invoiceAmount=row.invoiceAmount;
     if(row.billNo)old.billNo=row.billNo;
     old.billed=row.billed;old.paid=Number(old.paid)||0;old.unbilled=row.unbilled;
@@ -620,7 +622,7 @@ function commitExcelImport(){
    updated++;
   }else{
    if(staged.target==='collectorreport'){
-    map.set(row.SQN,{...row,billed:0,paid:0,balance:0,unbilled:true,payments:[],paymentHistory:[],billHistory:[],cashHistory:[],excelImportHistory:[],meterReadingHistory:[],collectorReportImportSource:staged.fileName,collectorReportImportedAt:now()});
+    map.set(row.SQN,{...row,collectorReportAH:row.ah,collectorReportAD:row.ad,collectorReportDifference:row.difference,collectorReportHH:row.HH,collectorReportWG:row.WG,collectorReportWaterGeneration:row.waterGeneration,billed:0,paid:0,balance:0,unbilled:true,payments:[],paymentHistory:[],billHistory:[],cashHistory:[],excelImportHistory:[],meterReadingHistory:[],collectorReportImportSource:staged.fileName,collectorReportImportedAt:now()});
    }else{
     map.set(row.SQN,{...row,price:SWD_GENERATION_RATE,payments:[],paymentHistory:[],billHistory:[],cashHistory:[],excelImportHistory:[],meterReadingHistory:[],openingBalanceSource:staged.fileName,generationImportSource:staged.fileName,generationImportedAt:now()});
    }
