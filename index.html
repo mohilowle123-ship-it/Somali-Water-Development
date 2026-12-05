@@ -566,9 +566,9 @@ async function importExcel(){
   if(!accepted.length)throw Error('Xog sax ah lama helin. Hubi tiirarka SQN, Customer Name iyo Zone.');
   const existing=new Set(customers.map(c=>String(c.SQN))),added=accepted.filter(c=>!existing.has(c.SQN)).length,updated=accepted.length-added,hard=issues.filter(x=>x.hard),mode=document.getElementById('importMode').value==='add'?'add':'merge';
   swdPendingImport={accepted,issues,hardErrors:hard.length,mode,fileName:file.name,archiveId};
-  const table=accepted.slice(0,20).map(c=>'<tr><td>'+importEscape(c.SQN)+'</td><td>'+importEscape(c.name)+'</td><td>'+importEscape(c.zone)+'</td><td>'+(existing.has(c.SQN)?'Profile only':'New account')+'</td><td>'+(c.ah===null?'Missing':c.ah)+'</td><td>'+(c.ad===null?'Missing':c.ad)+'</td></tr>').join('');
+  const table=accepted.slice(0,20).map(c=>'<tr><td>'+importEscape(c.SQN)+'</td><td>'+importEscape(c.name)+'</td><td>'+importEscape(c.zone)+'</td><td>'+(existing.has(c.SQN)?(mode==='add'?'Skip existing':'Update Generation'):'New Generation')+'</td><td>'+(c.ah===null?'Missing':c.ah)+'</td><td>'+(c.ad===null?'Missing':c.ad)+'</td></tr>').join('');
   host.style.display='block';
-  host.innerHTML='<b>Preview: '+importEscape(file.name)+'</b><p>Valid rows: '+accepted.length+' · New SQNs: '+added+' · Existing SQNs: '+updated+' · Validation issues: '+issues.length+'</p><p>Existing accounts retain all meter readings, tariff fields, bills, payments and balances. Merge mode updates name, zone, address and telephone only. Add mode skips existing SQNs. The import never creates a new bill for an existing account.</p><div class="tablewrap"><table><thead><tr><th>SQN</th><th>Name</th><th>Zone</th><th>Action</th><th>AH</th><th>AD</th></tr></thead><tbody>'+table+'</tbody></table></div>'+(accepted.length>20?'<p>Showing first 20 rows.</p>':'')+(issues.length?'<p><b>Validation:</b> '+issues.slice(0,12).map(x=>'Row '+x.line+' / '+importEscape(x.sqn)+': '+importEscape(x.message)).join('<br>')+(issues.length>12?'…':'')+'</p>':'<p>No validation issues found.</p>')+(hard.length?'<p class="warn">Import blocked. Correct duplicate or invalid SQNs/readings in the workbook, then preview again.</p>':'<button class="primary" onclick="commitExcelImport()">Confirm and apply</button>')+' <button onclick="downloadOriginalImport()">Download unchanged original</button> <button onclick="swdPendingImport=null;document.getElementById(\'importPreview\').style.display=\'none\'">Cancel</button>';
+  host.innerHTML='<b>Preview: '+importEscape(file.name)+'</b><p>Valid rows: '+accepted.length+' · New SQNs: '+added+' · Existing SQNs: '+updated+' · Validation issues: '+issues.length+'</p><p>Excel-ku wuxuu xogta ku shubayaa Generation: SQN, magaca, Zone, AH, AD, farqiga m³ iyo lacagta Generation. Merge mode wuxuu cusboonaysiiyaa akhriska Generation ee SQN hore u jiray, balse wuxuu ilaaliyaa lacagihii la bixiyey iyo taariikhdooda. Add mode wuxuu ku daraa SQN cusub oo keliya.</p><div class="tablewrap"><table><thead><tr><th>SQN</th><th>Name</th><th>Zone</th><th>Action</th><th>AH</th><th>AD</th></tr></thead><tbody>'+table+'</tbody></table></div>'+(accepted.length>20?'<p>Showing first 20 rows.</p>':'')+(issues.length?'<p><b>Validation:</b> '+issues.slice(0,12).map(x=>'Row '+x.line+' / '+importEscape(x.sqn)+': '+importEscape(x.message)).join('<br>')+(issues.length>12?'…':'')+'</p>':'<p>No validation issues found.</p>')+(hard.length?'<p class="warn">Import blocked. Correct duplicate or invalid SQNs/readings in the workbook, then preview again.</p>':'<button class="primary" onclick="commitExcelImport()">Confirm and apply</button>')+' <button onclick="downloadOriginalImport()">Download unchanged original</button> <button onclick="swdPendingImport=null;document.getElementById(\'importPreview\').style.display=\'none\'">Cancel</button>';
   if(hard.length)alert('Preview waa la sameeyey, laakiin '+hard.length+' khalad ayaa xannibaya import-ka. Workbook-kii asalka ahaa waa la kaydiyey.');
  }catch(e){alert('Import preview failed: '+(e.message||e));}
 }
@@ -577,8 +577,24 @@ function commitExcelImport(){
  const map=new Map(customers.map(c=>[String(c.SQN),c]));let added=0,updated=0,skipped=0;
  staged.accepted.forEach(row=>{
   const old=map.get(row.SQN);
-  if(old){if(staged.mode==='add'){skipped++;return;}old.name=row.name;old.zone=row.zone;old.address=row.address;old.tel=row.tel;updated++;}
-  else{map.set(row.SQN,{...row,price:SWD_GENERATION_RATE,payments:[],paymentHistory:[],billHistory:[],cashHistory:[],excelImportHistory:[],meterReadingHistory:[],openingBalanceSource:staged.fileName});added++;}
+  if(old){
+   if(staged.mode==='add'){skipped++;return;}
+   // Update the current Generation reading/bill from Excel, while preserving payment records and history.
+   old.name=row.name;old.zone=row.zone;old.address=row.address||old.address||'';old.tel=row.tel||old.tel||'';
+   old.ah=row.ah;old.ad=row.ad;old.difference=row.difference;
+   old.price=SWD_GENERATION_RATE;old.HH=row.HH;old.hhAdjustment=row.hhAdjustment;
+   old.WG=row.WG;old.waterGeneration=row.waterGeneration;old.invoiceAmount=row.invoiceAmount;
+   if(row.billNo)old.billNo=row.billNo;
+   old.billed=row.billed;
+   old.paid=Number(old.paid)||0;
+   old.unbilled=row.unbilled;
+   old.balance=billMoney((Number(old.billed)||0)-(Number(old.paid)||0));
+   old.generationImportSource=staged.fileName;
+   old.generationImportedAt=now();
+   updated++;
+  }else{
+   map.set(row.SQN,{...row,price:SWD_GENERATION_RATE,payments:[],paymentHistory:[],billHistory:[],cashHistory:[],excelImportHistory:[],meterReadingHistory:[],openingBalanceSource:staged.fileName,generationImportSource:staged.fileName,generationImportedAt:now()});added++;
+  }
  });
  customers=[...map.values()];customers.sort((a,b)=>clean(a.zone).localeCompare(clean(b.zone),undefined,{numeric:true})||numericSort(a,b));
  saveAll();setupZones();refreshZoneControls();drawAll();
