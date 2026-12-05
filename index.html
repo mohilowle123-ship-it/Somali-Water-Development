@@ -907,6 +907,42 @@ let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = fal
      if(String(profile.role||'').toLowerCase()==='superadmin'){
        const adminBtn=document.createElement('button');adminBtn.id='swdCreateUserBtn';adminBtn.textContent='Abuur User Cusub';adminBtn.style='margin-left:5px;background:#087f5b;color:white;border:0;border-radius:6px;padding:6px';bar.appendChild(adminBtn);
        const passBtn=document.createElement('button');passBtn.id='swdChangeUserPasswordBtn';passBtn.textContent='Beddel Password';passBtn.style='margin-left:5px;background:#7c3aed;color:white;border:0;border-radius:6px;padding:6px';bar.appendChild(passBtn);
+       const wipeBtn=document.createElement('button');wipeBtn.id='swdDeleteAdminDataBtn';wipeBtn.textContent='Tirtir Xogta Admin-ka';wipeBtn.style='margin-left:5px;background:#b91c1c;color:white;border:0;border-radius:6px;padding:6px';bar.appendChild(wipeBtn);
+       wipeBtn.onclick=()=>{
+         if(!swdIsSuperAdmin){alert('Kaliya Super Admin ayaa isticmaali kara.');return;}
+         if(document.getElementById('swdDeleteAdminDataModal'))return;
+         const modal=document.createElement('div');modal.id='swdDeleteAdminDataModal';modal.style='position:fixed;inset:0;z-index:100002;background:#10243a99;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial';
+         modal.innerHTML='<div style="background:white;color:#10243a;padding:22px;border-radius:14px;width:min(460px,100%);box-shadow:0 12px 40px #0003"><h3 style="margin-top:0;color:#b91c1c">Tirtir Xogta Admin-ka</h3><p style="font-size:13px;line-height:1.6">Tallaabadani waxay tirtiraysaa dhammaan macaamiisha iyo ballamaha ku jira akoonka Admin-ka, online-ka Supabase iyo browser-kan. <b>Ma tirtirayso akoonka Admin-ka ama xogta user-yada kale.</b> Tirtiriddu dib looma soo celin karo.</p><p style="font-size:13px"><b>Marka hore</b> isticmaal badhanka “Soo geli Backup-ka” si aad u kaydsato nuqulka xogta.</p><label>Si loo xaqiijiyo, qor TIRTIR</label><input id="swdConfirmAdminDelete" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;padding:11px;margin:7px 0 12px;border:1px solid #cbd5e1;border-radius:7px"><div id="swdAdminDeleteMsg" style="font-size:13px;white-space:pre-wrap;margin:8px 0;color:#a11"></div><div style="display:flex;gap:8px"><button id="swdConfirmAdminDeleteBtn" style="flex:1;background:#b91c1c;color:white;border:0;border-radius:7px;padding:11px;font-weight:bold">TIRTIR XOGTA</button><button id="swdCancelAdminDeleteBtn" style="background:#64748b;color:white;border:0;border-radius:7px;padding:11px">JOOJI</button></div></div>';
+         document.body.appendChild(modal);
+         document.getElementById('swdCancelAdminDeleteBtn').onclick=()=>modal.remove();
+         document.getElementById('swdConfirmAdminDeleteBtn').onclick=async()=>{
+           const msg=document.getElementById('swdAdminDeleteMsg'),btn=document.getElementById('swdConfirmAdminDeleteBtn');
+           if(document.getElementById('swdConfirmAdminDelete').value.trim()!=='TIRTIR'){msg.textContent='Fadlan si sax ah u qor TIRTIR.';return;}
+           if(!swdIsSuperAdmin||!swdUser||!swdUser.id){msg.textContent='Akoonka Admin-ka lama xaqiijin.';return;}
+           if(!confirm('Ma hubtaa? Dhammaan xogta Admin-ka online-ka waa la tirtirayaa.'))return;
+           btn.disabled=true;btn.textContent='WAA LA TIRTIRAYAA...';msg.textContent='';
+           try{
+             clearTimeout(swdCloudTimer);
+             const ownerId=swdUser.id;
+             const {error:apptErr}=await swdSupabase.from('swd_appointments').delete().eq('owner_id',ownerId);
+             if(apptErr)throw new Error('Ballamaha lama tirtiri karin: '+apptErr.message);
+             const {error:customerErr}=await swdSupabase.from('swd_customers').delete().eq('owner_id',ownerId);
+             if(customerErr)throw new Error('Macaamiisha lama tirtiri karin: '+customerErr.message);
+             customers=[];appointments=[];swdCloudVersions.clear();
+             localStorage.setItem(KEY,JSON.stringify({customers:[],appointments:[]}));
+             localStorage.setItem('waterCollectorAppointmentsV2','[]');
+             localStorage.setItem('swdCloudDataVersion_'+ownerId,SWD_DATA_VERSION);
+             if(typeof setupZones==='function')setupZones();
+             if(typeof refreshZoneControls==='function')refreshZoneControls();
+             if(typeof drawAll==='function')drawAll();
+             if(typeof drawAppointments==='function')drawAppointments();
+             if(typeof drawHome==='function')drawHome();
+             if(typeof drawReports==='function')drawReports();
+             msg.style.color='#087f5b';msg.textContent='WAA LAGU GUULEYSTAY. Xogta Admin-ka waa la tirtiray. Akoonkaaga iyo xogta user-yada kale waa sidi hore.';
+             btn.textContent='WAA LA TIRTIRAY';
+           }catch(e){msg.textContent='CILAD: '+(e.message||e)+'\nXogta qaarkeed waxaa laga yaabaa in aan la tirtirin. Hubi Supabase ka hor intaadan mar kale isku dayin.';btn.disabled=false;btn.textContent='MAR KALE ISKU DAY';}
+         };
+       };
        passBtn.onclick=()=>{
          if(document.getElementById('swdChangePasswordModal'))return;
          const modal=document.createElement('div');modal.id='swdChangePasswordModal';modal.style='position:fixed;inset:0;z-index:100001;background:#10243a88;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial';
