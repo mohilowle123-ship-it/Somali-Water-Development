@@ -128,10 +128,10 @@ body[data-theme="dark"] .generation-row .gen-data .balance-zero{color:#cbd5e1}
    <h3>DAILY COLLECTION — Lacagaha maalin kasta la qabtay</h3>
    <p class="muted">Dooro Zone-ka, Collector-ka iyo muddada taariikhda si aad u aragto warbixinta lacagaha la qabtay. Rasiidyada la kansalay laguma daro wadarta.</p>
    <div class="toolbar">
-    <label>Zone <select id="dailyCollectionZone" onchange="drawCashReport()"><option value="">Dhammaan Zone-yada</option></select></label>
-    <label>Collector <select id="dailyCollectionCollector" onchange="drawCashReport()"><option value="">Dhammaan Collectors</option></select></label>
-    <label>Laga bilaabo <input id="dailyCollectionFrom" type="date" onchange="drawCashReport()"></label>
-    <label>Ilaa <input id="dailyCollectionTo" type="date" onchange="drawCashReport()"></label>
+    <label>Zone <select id="dailyCollectionZone" onchange="drawDailyCollection()"><option value="">Dhammaan Zone-yada</option></select></label>
+    <label>Collector <select id="dailyCollectionCollector" onchange="drawDailyCollection()"><option value="">Dhammaan Collectors</option></select></label>
+    <label>Laga bilaabo <input id="dailyCollectionFrom" type="date" onchange="drawDailyCollection()"></label>
+    <label>Ilaa <input id="dailyCollectionTo" type="date" onchange="drawDailyCollection()"></label>
     <button type="button" onclick="resetDailyCollectionFilters()">Nadiifi Filters</button>
    </div>
    <div class="cards" id="dailyCollectionStats"></div>
