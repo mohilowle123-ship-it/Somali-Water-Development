@@ -303,6 +303,13 @@ async function recordQuickPayment(sqn){
  let input=document.getElementById('quickPaid-'+sqn),amount=Number(input?input.value:0);
  if(!c||!Number.isFinite(amount)||amount<=0){alert('Geli lacag sax ah oo ka weyn eber.');return;}
  if(!swdUser||!swdSupabase){alert('Akoonka online-ka lama xaqiijin. Dib u gal app-ka.');return;}
+ // Capture Generation's previous balance BEFORE the payment request starts.
+ // A payment may update only the paid amount and current balance, never this snapshot.
+ const latestBill=Array.isArray(c.billHistory)?[...c.billHistory].reverse().find(b=>!b.cancelled):null;
+ const latestCharge=billMoney(c.lastGenerationCharge??latestBill?.billed??0);
+ const frozenPreviousBalance=(c.lastGenerationPreviousBalance===undefined||c.lastGenerationPreviousBalance===null)
+  ?billMoney(syncCustomerBalance(c)-latestCharge)
+  :billMoney(c.lastGenerationPreviousBalance);
  let stamp=now(),collectorName=currentCollectorName();
  let p={id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2),amount:billMoney(amount),date:stamp.slice(0,10),method:'Cash',note:'Quick payment from customer card',createdAt:stamp,collector:collectorName};
  const {data:ledger,error}=await swdSupabase.from('swd_payments').insert({
@@ -311,12 +318,9 @@ async function recordQuickPayment(sqn){
  }).select('id,customer_owner_id,customer_sqn,collector_user_id,collector_name,customer_name,zone,amount,payment_date,method,note,cancelled,cancel_reason,cancelled_at,cancelled_by,created_at').single();
  if(error){alert('Lacagta lama kaydin karin: '+error.message);return;}
  p.ledgerId=ledger.id;p.id=ledger.id;c.payments=c.payments||[];c.payments.push(p);
- // Freeze the previous-generation balance before the first payment changes the live balance.
- // Once captured, this historical value is never recalculated from the remaining balance.
+ // Persist the pre-payment snapshot once; never recalculate it after collecting money.
  if(c.lastGenerationPreviousBalance===undefined||c.lastGenerationPreviousBalance===null){
-  const latestBill=Array.isArray(c.billHistory)?[...c.billHistory].reverse().find(b=>!b.cancelled):null;
-  const latestCharge=billMoney(c.lastGenerationCharge??latestBill?.billed??0);
-  c.lastGenerationPreviousBalance=billMoney(syncCustomerBalance(c)-latestCharge);
+  c.lastGenerationPreviousBalance=frozenPreviousBalance;
  }
  c.paid=billMoney(n(c.paid)+p.amount);syncCustomerBalance(c);
  swdPaymentRows=[ledger,...(swdPaymentRows||[])];saveAll();drawAll();
