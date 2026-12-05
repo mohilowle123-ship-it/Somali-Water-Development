@@ -619,7 +619,7 @@ function drawCashReport(){
  const zoneSelect=document.getElementById('dailyCollectionZone');
  const collectorSelect=document.getElementById('dailyCollectionCollector');
  const zoneOptions=[...new Set([...customers.map(c=>clean(c.zone)),...all.map(r=>clean(r.zone))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const collectorOptions=[...new Set([...(collectors||[]).map(c=>clean(c.name)),...all.map(r=>clean(r.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ const collectorOptions=[...new Set([...(collectors||[]).filter(c=>isAdmin||!lockedZone||clean(c.zone)===lockedZone).map(c=>clean(c.name)),...all.filter(r=>isAdmin||!lockedZone||clean(r.zone)===lockedZone).map(r=>clean(r.collector))].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
  if(zoneSelect){
   const old=zoneSelect.value;
   zoneSelect.innerHTML='<option value="">Dhammaan Zone-yada</option>'+zoneOptions.map(z=>'<option value="'+z.replace(/"/g,'&quot;')+'">'+z+'</option>').join('');
@@ -630,14 +630,14 @@ function drawCashReport(){
   const old=collectorSelect.value;
   collectorSelect.innerHTML='<option value="">Dhammaan Collectors</option>'+collectorOptions.map(nm=>'<option value="'+nm.replace(/"/g,'&quot;')+'">'+nm+'</option>').join('');
   if(isAdmin){collectorSelect.disabled=false;collectorSelect.value=collectorOptions.includes(old)?old:'';}
-  else{collectorSelect.disabled=true;collectorSelect.value=lockedCollector;}
+  else{collectorSelect.disabled=false;collectorSelect.value=collectorOptions.includes(old)?old:'';}
  }
  const dailyZone=zoneSelect?.value||'';
  const dailyCollector=collectorSelect?.value||'';
  const dailyFrom=document.getElementById('dailyCollectionFrom')?.value||'';
  const dailyTo=document.getElementById('dailyCollectionTo')?.value||'';
  const scoped=all.filter(r=>{
-  if(!isAdmin&&(!lockedZone||clean(r.zone)!==lockedZone||clean(r.collector)!==lockedCollector))return false;
+  if(!isAdmin&&(!lockedZone||clean(r.zone)!==lockedZone))return false;
   return true;
  });
  const filtered=scoped.filter(r=>{
