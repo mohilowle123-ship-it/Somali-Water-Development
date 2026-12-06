@@ -109,6 +109,24 @@ body[data-theme="dark"] .generation-row .gen-data .balance-zero{color:#cbd5e1}
 .collector-report-footer{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-top:20px;padding-top:12px;border-top:1px dashed #94a3b8;font-size:12px;font-weight:700}
 @media print{body:has(#collectorreport.active) *{visibility:hidden!important}body:has(#collectorreport.active) #collectorreport,body:has(#collectorreport.active) #collectorreport *{visibility:visible!important}body:has(#collectorreport.active) #collectorreport{display:block!important;position:absolute!important;left:0!important;top:0!important;width:100%!important;margin:0!important;padding:0!important;background:#fff!important}body:has(#collectorreport.active) #collectorreport .no-print{display:none!important}body:has(#collectorreport.active) .collector-sheet-wrap{border:0!important;box-shadow:none!important;padding:0!important}body:has(#collectorreport.active) .collector-report-table{overflow:visible!important}body:has(#collectorreport.active) .collector-report-table table{min-width:0!important;width:100%!important}body:has(#collectorreport.active) .collector-report-table th,body:has(#collectorreport.active) .collector-report-table td{font-size:9px!important;padding:5px 3px!important}body:has(#collectorreport.active) .collector-report-table td{height:30px!important}body:has(#collectorreport.active) .collector-report-head h2{font-size:18px!important}body:has(#collectorreport.active) .collector-report-footer{font-size:10px!important}@page{size:A4 landscape;margin:10mm}}
 
+/* Generation amounts: keep all displayed money and meter figures bold black. */
+.generation-row .gen-data b,
+.generation-row .gen-data .generation-paid-money,
+.generation-row .gen-data .unpaid-money,
+.generation-row .gen-data .settled-money,
+.generation-row .gen-data .balance-resto,
+.generation-row .gen-data .balance-meenis,
+.generation-row .gen-data .balance-zero,
+.generation-row .quick-payment small span {
+  color:#111827!important;
+  font-weight:900!important;
+}
+.generation-row .unpaid-money::before { content:none!important; }
+body[data-theme='dark'] .generation-row .gen-data b,
+body[data-theme='dark'] .generation-row .quick-payment small span {
+  color:#111827!important;
+}
+
 /* Stronger blue for fully settled / zero remaining balance */
 .generation-row .quick-payment .settled-money,
 .generation-row .gen-data .balance-zero,
