@@ -631,6 +631,9 @@ async function importExcel(){
    const payRows=[],payIssues=[],occurrences=new Map();
    rows.forEach((row,i)=>{
     const sqn=String(payPick(row,'sqn')??'').trim(),rawAmount=payPick(row,'amount'),amount=number(rawAmount),date=toDate(payPick(row,'date'));
+    // Ignore workbook summary/footer rows such as "Total" instead of counting them as failed payments.
+    const totalLabel=v=>/^(?:(?:grand|sub)\\s*)?total(?:\\s*[:\\-]?\\s*[\\d,.$]*)?$/i.test(String(v??'').trim());
+    if(totalLabel(sqn)||Object.values(row).some(totalLabel))return;
     if(!sqn&&String(rawAmount??'').trim()==='')return;
     if(!sqn||amount===null||amount<=0||!date){payIssues.push({line:i+2,sqn:sqn||'—',message:!sqn?'SQN waa maqan':amount===null||amount<=0?'Lacag-bixintu waa khaldan':'Taariikh sax ah waa maqan'});return;}
     const customer=customers.find(x=>String(x.SQN).trim()===sqn);
