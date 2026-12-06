@@ -686,31 +686,44 @@ async function commitExcelPaymentImport(staged){
  if(!swdUser||!swdSupabase){alert('Akoonka online-ka lama xaqiijin. Dib u gal app-ka.');return;}
  const host=document.getElementById('importPreview');
  try{
-  // Match imported payments by stable identity (SQN + date + method + note), not amount.
-  // This lets a corrected Excel amount update the original receipt instead of creating another payment.
+  // Match by the unique source key first. Fall back to the old identity scheme for legacy imports.
+  // Never rewrite an existing row's unique source_payment_key: that can collide with another receipt.
   const {data:oldRows,error:loadError}=await swdSupabase.from('swd_payments')
    .select('id,customer_owner_id,customer_sqn,collector_user_id,collector_name,customer_name,zone,amount,payment_date,method,note,cancelled,cancel_reason,cancelled_at,cancelled_by,created_at,source_payment_key')
    .eq('customer_owner_id',swdUser.id).not('source_payment_key','is',null);
   if(loadError)throw loadError;
   const identityOf=p=>JSON.stringify([String(p.customer_owner_id||''),String(p.customer_sqn||'').trim(),String(p.payment_date||''),String(p.method||'Cash').trim(),String(p.note||'').trim()]);
-  const groups=new Map();
+  const groups=new Map(),bySourceKey=new Map();
   (oldRows||[]).forEach(row=>{
    const k=identityOf(row);if(!groups.has(k))groups.set(k,[]);
    groups.get(k).push(row);
+   if(row.source_payment_key)bySourceKey.set(String(row.source_payment_key),row);
   });
   groups.forEach(list=>list.sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||''))));
-  const seen=new Map(),toInsert=[],toUpdate=[],touched=new Set();
+  const seen=new Map(),claimed=new Set(),seenSourceKeys=new Set(),toInsert=[],toUpdate=[],touched=new Set();
   const collectorName=currentCollectorName();
+  let duplicateSourceRows=0;
   staged.paymentRows.forEach(p=>{
    const k=p.identity||JSON.stringify([String(swdUser.id),String(p.sqn).trim(),String(p.date),String(p.method||'Cash').trim(),String(p.note||'').trim()]);
-   const occurrence=(seen.get(k)||0);seen.set(k,occurrence+1);
-   const old=(groups.get(k)||[])[occurrence];
-   const values={customer_owner_id:swdUser.id,customer_sqn:String(p.sqn),collector_user_id:swdUser.id,collector_name:collectorName,customer_name:clean(p.name),zone:clean(p.zone),amount:p.amount,payment_date:p.date,method:p.method,note:p.note,source_payment_key:p.sourceKey};
+   const sourceKey=String(p.sourceKey||'');
    touched.add(String(p.sqn));
+   if(sourceKey&&seenSourceKeys.has(sourceKey)){duplicateSourceRows++;return;}
+   if(sourceKey)seenSourceKeys.add(sourceKey);
+   const occurrence=(seen.get(k)||0);seen.set(k,occurrence+1);
+   let old=sourceKey?bySourceKey.get(sourceKey):null;
+   if(old&&claimed.has(String(old.id)))old=null;
+   if(!old){
+    const candidates=groups.get(k)||[];
+    old=candidates.find(row=>!claimed.has(String(row.id)))||null;
+   }
+   const values={customer_owner_id:swdUser.id,customer_sqn:String(p.sqn),collector_user_id:swdUser.id,collector_name:collectorName,customer_name:clean(p.name),zone:clean(p.zone),amount:p.amount,payment_date:p.date,method:p.method,note:p.note};
    if(old){
-    const changed=Number(old.amount)!==Number(p.amount)||String(old.customer_name||'')!==String(values.customer_name)||String(old.zone||'')!==String(values.zone)||String(old.source_payment_key||'')!==String(values.source_payment_key);
+    claimed.add(String(old.id));
+    const changed=Number(old.amount)!==Number(p.amount)||String(old.customer_name||'')!==String(values.customer_name)||String(old.zone||'')!==String(values.zone)||String(old.collector_name||'')!==String(values.collector_name)||String(old.method||'Cash')!==String(values.method||'Cash')||String(old.note||'')!==String(values.note||'');
     if(changed)toUpdate.push({id:old.id,values});
-   }else toInsert.push(values);
+   }else{
+    toInsert.push({...values,source_payment_key:sourceKey||null});
+   }
   });
   const updatedRows=[];
   for(const item of toUpdate){
@@ -733,10 +746,10 @@ async function commitExcelPaymentImport(staged){
    customer.paid=billMoney(legacyPaid+cloudPaid);syncCustomerBalance(customer);
   });
   saveAll();drawAll();drawDailyCollection();drawCashReport();
-  const inserted=insertedRows.length,updated=updatedRows.length,unchanged=staged.paymentRows.length-inserted-updated;
+  const inserted=insertedRows.length,updated=updatedRows.length,unchanged=staged.paymentRows.length-inserted-updated-duplicateSourceRows;
   host.style.display='none';host.innerHTML='';document.getElementById('excelFile').value='';swdPendingImport=null;
   tab('dailycollection');
-  alert('Payment Import waa dhammaaday. Cusub: '+inserted+'; la cusboonaysiiyey: '+updated+'; isma beddelin: '+unchanged+'; khaladaad: '+staged.paymentIssues.length+'. Lacagihii hore mar labaad laguma darin.');
+  alert('Payment Import waa dhammaaday. Cusub: '+inserted+'; la cusboonaysiiyey: '+updated+'; isma beddelin: '+unchanged+'; safaf source-key isku mid ahaa oo la dhaafay: '+duplicateSourceRows+'; khaladaad: '+staged.paymentIssues.length+'. Lacagihii hore mar labaad laguma darin.');
  }catch(e){console.error('Payment Excel import failed',e);alert('Lacagaha lama import-gareyn: '+(e.message||e));}
 }
 function commitExcelImport(){
