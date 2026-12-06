@@ -618,7 +618,7 @@ async function importExcel(){
    rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:true,blankrows:false});
   }
   if(document.getElementById('importTarget')?.value==='payments'){
-   const payAliases={sqn:['sqn','customerid','customernumber','customerno','id','accountno','customercode'],amount:['paid','paidamount','payment','paymentamount','amount','lacag','lacagbixiyey','lacagbixiyay','lacagta','lacagqabtay','lacagta laqabtay','lacagta la bixiyey'],date:['date','paymentdate','taariikh','taariikhda','waqtiga','paymenttime','collectiondate'],method:['method','paymentmethod','habka','habkabixinta'],note:['note','description','faahfaahin','remark','reference','receipt','receiptno','transactionid','ref']};
+   const payAliases={sqn:['sqn','customerid','customernumber','customerno','id','accountno','customercode'],amount:['paid','paidamount','payment','paymentamount','amount','lacag','lacagbixiyey','lacagbixiyay','lacagta','lacagqabtay','lacagtalaqabtay','lacagtalabixiyey','lacagtalabixiyay','lacagbixinta','lacagqabasho'],date:['date','paymentdate','taariikh','taariikhda','waqtiga','paymenttime','collectiondate'],method:['method','paymentmethod','habka','habkabixinta'],note:['note','description','faahfaahin','remark','reference','receipt','receiptno','transactionid','ref']};
    const payPick=(row,key)=>{const k=Object.keys(row).find(x=>payAliases[key].includes(norm(x)));return k===undefined?'':row[k];};
    const toDate=v=>{
     if(v instanceof Date&&!isNaN(v))return v.toISOString().slice(0,10);
