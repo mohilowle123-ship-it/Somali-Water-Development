@@ -778,7 +778,7 @@ function drawDailyCollection(){
  const rows=scoped.filter(r=>!r.cancelled&&(!zone||clean(r.zone)===zone)&&(!collector||clean(r.collector)===collector)&&(!from||!r.date||r.date>=from)&&(!to||!r.date||r.date<=to)&&(!from||!to||from<=to));
  const daily={};rows.forEach(r=>{const d=r.date||'Taariikh lama gelin',key=d+'|'+clean(r.zone)+'|'+clean(r.collector);if(!daily[key])daily[key]={date:d,zone:clean(r.zone)||'—',collector:clean(r.collector)||'Aan la diiwaangelin',count:0,total:0};daily[key].count++;daily[key].total+=r.amount;});
  const days=Object.values(daily).sort((a,b)=>b.date.localeCompare(a.date)||a.zone.localeCompare(b.zone)||a.collector.localeCompare(b.collector));
- body.innerHTML=days.map(v=>'<tr><td>'+v.date+'</td><td>'+v.zone+'</td><td>'+v.collector+'</td><td>'+v.count+'</td><td><strong>'+fmt(v.total)+' $</strong></td><td><button type="button" class="smallbtn" onclick="openDailyCollectionReceipts('+JSON.stringify(v.date)+','+JSON.stringify(v.zone)+','+JSON.stringify(v.collector)+')">Eeg / Cancel</button></td></tr>').join('')||'<tr><td colspan="6" class="empty">Lacag maalinle ah lama helin.</td></tr>';
+ body.innerHTML=days.map(v=>'<tr><td>'+v.date+'</td><td>'+v.zone+'</td><td>'+v.collector+'</td><td>'+v.count+'</td><td><strong>'+fmt(v.total)+' $</strong></td><td><button type="button" class="smallbtn" onclick="openDailyCollectionReceipts(decodeURIComponent(\''+encodeURIComponent(v.date)+'\'),decodeURIComponent(\''+encodeURIComponent(v.zone)+'\'),decodeURIComponent(\''+encodeURIComponent(v.collector)+'\'))">Eeg / Cancel</button></td></tr>').join('')||'<tr><td colspan="6" class="empty">Lacag maalinle ah lama helin.</td></tr>';
  stats.innerHTML=card('Maalmo lacag la qabtay',new Set(days.map(v=>v.date)).size)+card('Rasiidyo',rows.length)+card('Wadarta la qabtay',fmt(rows.reduce((v,r)=>v+r.amount,0))+' $');
 }
 function openDailyCollectionReceipts(date,zone,collector){
@@ -786,7 +786,7 @@ function openDailyCollectionReceipts(date,zone,collector){
  const content=document.getElementById('payContent');
  if(!content)return;
  content.innerHTML='<p><b>Daily Collection — '+date+'</b><br>Zone: '+zone+' · Collector: '+collector+'</p><div class="tablewrap"><table><thead><tr><th>SQN</th><th>Macmiil</th><th>Receipt</th><th>Lacag</th><th>Action</th></tr></thead><tbody>'+
- rows.map(r=>'<tr><td>'+r.sqn+'</td><td>'+r.name+'</td><td>'+r.receipt+'</td><td>'+fmt(r.amount)+' $</td><td><button type="button" class="smallbtn" onclick="openPay('+JSON.stringify(r.sqn)+')">Maamul / Cancel</button></td></tr>').join('')+
+ rows.map(r=>'<tr><td>'+r.sqn+'</td><td>'+r.name+'</td><td>'+r.receipt+'</td><td>'+fmt(r.amount)+' $</td><td><button type="button" class="smallbtn" onclick="openPay(decodeURIComponent(\''+encodeURIComponent(r.sqn)+'\'))">Maamul / Cancel</button></td></tr>').join('')+
  (rows.length?'':'<tr><td colspan="5">Rasiidyo lama helin.</td></tr>')+'</tbody></table></div><p class="muted">Riix Maamul / Cancel si aad u aragto rasiidka macmiilka una kansasho haddii loo baahdo.</p>';
  document.getElementById('payModal').classList.add('show');
 }
