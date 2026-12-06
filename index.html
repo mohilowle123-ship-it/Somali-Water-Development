@@ -180,7 +180,7 @@ body[data-theme='dark'] .balance-zero{
  </div>
 </section>
 <section id="collectors" class="panel"><div class="box"><h3>Ogolansho</h3><p class="muted">Maamul lacag-uruuriyeyaasha iyo qaybaha ay isticmaali karaan. Xogtan waxay ku kaydsan tahay browser-kan.</p><div class="formgrid"><div class="field"><label>Magaca shaqaalaha</label><input id="colName" placeholder="Magaca lacag-uruuriyaha"></div><div class="field"><label>Telefoon / Aqoonsi</label><input id="colPhone" placeholder="Telefoon"></div><div class="field"><label>Zone loo xilsaaray</label><input id="colZone" placeholder="Tusaale L9 ama dhammaan"></div><div class="field"><label>PIN (ikhtiyaari)</label><input id="colPin" type="password" placeholder="PIN"></div></div><div class="toolbar"><label>Isticmaalaha hadda:</label><select id="activeCollector" onchange="switchCollector(this.value)"><option value="admin">Maamule (Admin)</option></select><span class="muted" id="activeCollectorLabel">Admin — dhammaan fasaxyada</span></div><p>Fasaxyada qofka:</p><div class="toolbar"><label><input type="checkbox" id="permCustomers" checked> Macaamiisha</label><label><input type="checkbox" id="permPayments" checked> Lacag-bixin</label><label><input type="checkbox" id="permBilling"> Dalacsiin</label><label><input type="checkbox" id="permReports"> Warbixin</label><label><input type="checkbox" id="permImport"> Excel Import</label></div><button class="primary" onclick="addCollector()">Ku dar / Kaydi qofka</button><div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Magac</th><th>Telefoon</th><th>Zone</th><th>Fasaxyada</th><th></th></tr></thead><tbody id="collectorBody"></tbody></table></div></div></section>
-<section id="data" class="panel"><div class="box"><h3>Excel Import / Export & Bulk Delete</h3><p>Excel ka soo geli xogta lacag-aruuriye kale. Waxaa la aqbalaa .xlsx, .xls iyo .csv. SQN isku mid ah waxaa lagu cusboonaysiin karaa xogtiisa; dooro habka hoose.</p><div class="toolbar"><label>Qaybta xogta <select id="importTarget"><option value="generation">Generation</option><option value="collectorreport">Collector Report</option></select></label><select id="importMode"><option value="merge">Cusboonaysii SQN-yada jira</option><option value="add">Ku dar SQN-yada cusub oo keliya</option></select><input id="excelFile" type="file" accept=".xlsx,.xls,.csv"><button class="primary" onclick="importExcel()">Hubi / Preview Excel</button><button onclick="downloadOriginalImport()">Soo dejiso workbook-kii asalka ahaa</button><button onclick="downloadTemplate()">Soo dejiso Excel Template (CSV)</button></div><div class="notice">Dooro qaybta xogta Excel-ka loo dirayo. Generation wuxuu cusboonaysiiyaa xogta Generation. Collector Report wuxuu geliyaa akhrisyada iyo xogta warbixinta, mana beddelo biilasha ama lacagihii la bixiyey. Marka la xaqiijiyo, app-ku si toos ah ayuu kuugu furayaa qaybta aad dooratay.</div><div id="importPreview" class="notice" style="display:none;margin-top:12px"></div><div class="toolbar"><button class="primary" onclick="downloadCustomers()">Soo dejiso dhammaan xogta</button><button onclick="backup()">Backup (JSON)</button><label class="tab" for="restoreFile">Soo celi Backup</label><button class="danger" onclick="deleteAllCustomers()">Tirtir dhammaan macaamiisha</button></div><p class="warn">Tirtiridda xogta waa hawl aan dib loo celin karin. Marka hore samee Backup. Tirtiriddu waxay saameynaysaa xogta browser-kan oo keliya.</p></div></section>
+<section id="data" class="panel"><div class="box"><h3>Excel Import / Export & Bulk Delete</h3><p>Excel ka soo geli xogta lacag-aruuriye kale. Waxaa la aqbalaa .xlsx, .xls iyo .csv. SQN isku mid ah waxaa lagu cusboonaysiin karaa xogtiisa; dooro habka hoose.</p><div class="toolbar"><label>Qaybta xogta <select id="importTarget"><option value="generation">Generation</option><option value="collectorreport">Collector Report</option><option value="payments">Lacagaha la qabtay (Payments)</option></select></label><select id="importMode"><option value="merge">Cusboonaysii SQN-yada jira</option><option value="add">Ku dar SQN-yada cusub oo keliya</option></select><input id="excelFile" type="file" accept=".xlsx,.xls,.csv"><button class="primary" onclick="importExcel()">Hubi / Preview Excel</button><button onclick="downloadOriginalImport()">Soo dejiso workbook-kii asalka ahaa</button><button onclick="downloadTemplate()">Soo dejiso Excel Template (CSV)</button></div><div class="notice">Dooro qaybta xogta Excel-ka loo dirayo. Generation wuxuu cusboonaysiiyaa xogta Generation. Collector Report wuxuu geliyaa akhrisyada iyo xogta warbixinta, mana beddelo biilasha ama lacagihii la bixiyey. Marka la xaqiijiyo, app-ku si toos ah ayuu kuugu furayaa qaybta aad dooratay.</div><div id="importPreview" class="notice" style="display:none;margin-top:12px"></div><div class="toolbar"><button class="primary" onclick="downloadCustomers()">Soo dejiso dhammaan xogta</button><button onclick="backup()">Backup (JSON)</button><label class="tab" for="restoreFile">Soo celi Backup</label><button class="danger" onclick="deleteAllCustomers()">Tirtir dhammaan macaamiisha</button></div><p class="warn">Tirtiridda xogta waa hawl aan dib loo celin karin. Marka hore samee Backup. Tirtiriddu waxay saameynaysaa xogta browser-kan oo keliya.</p></div></section>
 </main>
 <div class="modal" id="newCustomerModal"><div class="modalbox"><div class="modalhead"><h3>Ku dar macmiil cusub</h3><button class="close" onclick="closeNewCustomer()">Xir</button></div><div class="formgrid"><div class="field"><label>SQN / Aqoonsiga macmiilka *</label><input id="nSQN" placeholder="Geli SQN"></div><div class="field"><label>Magaca macmiilka *</label><input id="nName" placeholder="Magaca oo buuxa"></div><div class="field"><label>Zone *</label><input id="nZone" placeholder="Tusaale: L9"></div><div class="field"><label>Address</label><input id="nAddress" placeholder="Cinwaanka"></div><div class="field"><label>Telefoon</label><input id="nTel" placeholder="61xxxxxxxx"></div><div class="field"><label>AH — Akhriskii hore</label><input id="nAH" type="number" step="0.01"></div><div class="field"><label>AD — Akhriska cusub</label><input id="nAD" type="number" step="0.01"></div><div class="field"><label>Qiimaha Generation ee go’an</label><input type="text" value="$1.70 / m³" readonly></div><div class="field"><label>Haraaga bilowga ($), ka tag madhan si biilka cusub loo xisaabiyo</label><input id="nBilled" type="number" step="0.01" value=""></div></div><p class="muted">Haddii AH iyo AD la geliyo, farqiga iyo lacagta si toos ah ayaa loo xisaabinayaa. Xogta cusub waxay ku kaydsamaysaa browser-kan.</p><div class="right"><button onclick="closeNewCustomer()">Ka noqo</button><button class="primary" onclick="saveNewCustomer()">Kaydi macmiilka</button></div></div></div><div class="modal" id="editModal"><div class="modalbox"><div class="modalhead"><h3 id="editTitle">Wax ka beddel macmiilka</h3><button class="close" onclick="closeEdit()">Xir</button></div><div id="editContent"></div></div></div>
 <div class="modal" id="payModal"><div class="modalbox"><div class="modalhead"><h3>Lacag bixin</h3><button class="close" onclick="closePay()">Xir</button></div><div id="payContent"></div></div></div>
@@ -617,6 +617,37 @@ async function importExcel(){
    const wb=XLSX.read(buffer,{type:'array',cellDates:false}),sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw Error('Excel sheet lama helin.');
    rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:true,blankrows:false});
   }
+  if(document.getElementById('importTarget')?.value==='payments'){
+   const payAliases={sqn:['sqn','customerid','customernumber','customerno','id','accountno','customercode'],amount:['paid','paidamount','payment','paymentamount','amount','lacag','lacagbixiyey','lacagbixiyay','lacagta','lacagqabtay','lacagta laqabtay','lacagta la bixiyey'],date:['date','paymentdate','taariikh','taariikhda','waqtiga','paymenttime','collectiondate'],method:['method','paymentmethod','habka','habkabixinta'],note:['note','description','faahfaahin','remark','reference','receipt','receiptno','transactionid','ref']};
+   const payPick=(row,key)=>{const k=Object.keys(row).find(x=>payAliases[key].includes(norm(x)));return k===undefined?'':row[k];};
+   const toDate=v=>{
+    if(v instanceof Date&&!isNaN(v))return v.toISOString().slice(0,10);
+    if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*86400000);return d.toISOString().slice(0,10);}
+    const s=String(v??'').trim();if(!s)return '';
+    if(/^\d{4}-\d{1,2}-\d{1,2}/.test(s)){const d=new Date(s);return isNaN(d)?'':d.toISOString().slice(0,10);}
+    const m=s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);if(m){let y=Number(m[3]);if(y<100)y+=2000;const d=new Date(Date.UTC(y,Number(m[2])-1,Number(m[1])));return d.getUTCFullYear()===y&&d.getUTCMonth()===Number(m[2])-1&&d.getUTCDate()===Number(m[1])?d.toISOString().slice(0,10):'';}
+    const d=new Date(s);return isNaN(d)?'':d.toISOString().slice(0,10);
+   };
+   const payRows=[],payIssues=[],occurrences=new Map();
+   rows.forEach((row,i)=>{
+    const sqn=String(payPick(row,'sqn')??'').trim(),rawAmount=payPick(row,'amount'),amount=number(rawAmount),date=toDate(payPick(row,'date'));
+    if(!sqn&&String(rawAmount??'').trim()==='')return;
+    if(!sqn||amount===null||amount<=0||!date){payIssues.push({line:i+2,sqn:sqn||'—',message:!sqn?'SQN waa maqan':amount===null||amount<=0?'Lacag-bixintu waa khaldan':'Taariikh sax ah waa maqan'});return;}
+    const customer=customers.find(x=>String(x.SQN).trim()===sqn);
+    if(!customer){payIssues.push({line:i+2,sqn,message:'SQN-kan kuma jiro macaamiisha akoonkaaga'});return;}
+    const method=String(payPick(row,'method')||'Cash').trim(),note=String(payPick(row,'note')||'').trim();
+    const base=[String(swdUser?.id||''),sqn,date,billMoney(amount).toFixed(2),method,note].join('|');
+    const occurrence=(occurrences.get(base)||0)+1;occurrences.set(base,occurrence);
+    const sourceKey='excelpay:'+encodeURIComponent(base+'|'+occurrence);
+    payRows.push({sqn,name:customer.name,zone:customer.zone,date,amount:billMoney(amount),method,note,sourceKey,line:i+2});
+   });
+   if(!payRows.length)throw Error('Lacag-bixin sax ah lama helin. Hubi tiirarka SQN, Paid/Amount iyo Date.');
+   swdPendingImport={target:'payments',paymentRows:payRows,paymentIssues:payIssues,hardErrors:payIssues.length,fileName:file.name,archiveId};
+   const body=payRows.slice(0,20).map(p=>'<tr><td>'+importEscape(p.sqn)+'</td><td>'+importEscape(p.name)+'</td><td>'+importEscape(p.zone)+'</td><td>'+importEscape(p.date)+'</td><td>'+fmt(p.amount)+' $</td><td>'+importEscape(p.method)+'</td></tr>').join('');
+   host.style.display='block';
+   host.innerHTML='<b>Preview lacagaha: '+importEscape(file.name)+'</b><p>Payments sax ah: '+payRows.length+' · Khaladaad / SQN aan la helin: '+payIssues.length+'</p><p>Marka la xaqiijiyo, lacagahan waxaa lagu kaydinayaa ledger-ka online-ka, Daily Collection ayay ka muuqanayaan, Paid-na si toos ah ayuu u cusboonaanayaa; Generation haraagiisana dib ayaa loo xisaabinayaa. Ku celinta isla workbook-ka waa la aqoonsanayaa si aan lacag laba jeer loo darin.</p><div class="tablewrap"><table><thead><tr><th>SQN</th><th>Magaca</th><th>Zone</th><th>Taariikh</th><th>Lacag</th><th>Habka</th></tr></thead><tbody>'+body+'</tbody></table></div>'+(payRows.length>20?'<p>Showing first 20 rows.</p>':'')+(payIssues.length?'<p><b>Khaladaad:</b> '+payIssues.slice(0,15).map(x=>'Row '+x.line+' / '+importEscape(x.sqn)+': '+importEscape(x.message)).join('<br>')+'</p>':'<p>Wax khalad ah lama helin.</p>')+'<button class="primary" onclick="commitExcelImport()">Confirm and apply</button> <button onclick="swdPendingImport=null;document.getElementById(\'importPreview\').style.display=\'none\'">Cancel</button>';
+   return;
+  }
   const aliases={sqn:['sqn','customerid','customernumber','customerno','id'],name:['customername','name','macmiil','magacamacmiil'],zone:['zone','aag'],address:['address','cinwaan','guri'],tel:['tel','telephone','phone','mobile','telefoon'],ah:['ah','previousreading','akhriskahore','akhrishore'],ad:['ad','currentreading','akhriskadambe','akhrisdambe'],diff:['farqii','farqiga','farqi','difference','diff','m3','farqim3'],invoice:['lacagta','lacag','invoiceamount','invoice','amount','lacagdalac','lacagtaguud'],hh:['hh','hhadjustment','hhadjust','hhexcel'],wg:['wg','wdguud','wadartaguud','wadart guud','watergeneration','watergenerated','collectorhaara','generationtotal'],paid:['dhiibay','paid','paidamount','lacagbixiyey','lacagbixiyay'],billNo:['bno','billno','billnumber','biilno','billno.']};
   const pick=(row,key)=>{const k=Object.keys(row).find(x=>aliases[key].includes(norm(x)));return k===undefined?'':row[k];};
   const accepted=[],issues=[],seen=new Set();
@@ -646,8 +677,38 @@ async function importExcel(){
   if(hard.length)alert('Preview waa la sameeyey, laakiin '+hard.length+' khalad ayaa xannibaya import-ka. Workbook-kii asalka ahaa waa la kaydiyey.');
  }catch(e){alert('Import preview failed: '+(e.message||e));}
 }
+async function commitExcelPaymentImport(staged){
+ if(!swdUser||!swdSupabase){alert('Akoonka online-ka lama xaqiijin. Dib u gal app-ka.');return;}
+ const host=document.getElementById('importPreview');
+ try{
+  const keys=staged.paymentRows.map(x=>x.sourceKey),existing=new Set();
+  for(let i=0;i<keys.length;i+=150){
+   const {data,error}=await swdSupabase.from('swd_payments').select('source_payment_key').eq('customer_owner_id',swdUser.id).in('source_payment_key',keys.slice(i,i+150));
+   if(error)throw error;(data||[]).forEach(x=>{if(x.source_payment_key)existing.add(x.source_payment_key);});
+  }
+  const fresh=staged.paymentRows.filter(x=>!existing.has(x.sourceKey));
+  if(!fresh.length){alert('Lacagahan hore ayaa loo import-gareeyey; wax lacag ah mar labaad laguma darin.');host.style.display='none';host.innerHTML='';document.getElementById('excelFile').value='';swdPendingImport=null;return;}
+  const collectorName=currentCollectorName(),records=fresh.map(p=>({customer_owner_id:swdUser.id,customer_sqn:String(p.sqn),collector_user_id:swdUser.id,collector_name:collectorName,customer_name:clean(p.name),zone:clean(p.zone),amount:p.amount,payment_date:p.date,method:p.method,note:p.note,source_payment_key:p.sourceKey}));
+  const {data,error}=await swdSupabase.from('swd_payments').insert(records).select('id,customer_owner_id,customer_sqn,collector_user_id,collector_name,customer_name,zone,amount,payment_date,method,note,cancelled,cancel_reason,cancelled_at,cancelled_by,created_at,source_payment_key');
+  if(error)throw error;
+  swdPaymentRows=[...(data||[]),...(swdPaymentRows||[])];
+  const touched=new Set(fresh.map(p=>String(p.sqn)));
+  touched.forEach(sqn=>{
+   const customer=customers.find(c=>String(c.SQN)===sqn);if(!customer)return;
+   const legacyPaid=(customer.payments||[]).filter(p=>!p.ledgerId&&!p.cancelled).reduce((sum,p)=>sum+n(p.amount),0);
+   const cloudPaid=(swdPaymentRows||[]).filter(p=>String(p.customer_sqn)===sqn&&String(p.customer_owner_id||'')===String(swdUser.id)&&!p.cancelled).reduce((sum,p)=>sum+n(p.amount),0);
+   customer.paid=billMoney(legacyPaid+cloudPaid);syncCustomerBalance(customer);
+  });
+  saveAll();drawAll();drawDailyCollection();drawCashReport();
+  const inserted=(data||[]).length,duplicates=staged.paymentRows.length-inserted;
+  host.style.display='none';host.innerHTML='';document.getElementById('excelFile').value='';swdPendingImport=null;
+  tab('dailycollection');
+  alert('Payment Import waa dhammaaday. La daray: '+inserted+'; hore u jiray oo laga booday: '+duplicates+'; khaladaad: '+staged.paymentIssues.length+'. Daily Collection, Paid iyo Generation waa la cusboonaysiiyey.');
+ }catch(e){console.error('Payment Excel import failed',e);alert('Lacagaha lama import-gareyn: '+(e.message||e));}
+}
 function commitExcelImport(){
  const staged=swdPendingImport;if(!staged){alert('Marka hore samee Preview.');return;}if(staged.hardErrors){alert('Import waa la xannibay ilaa khaladaadka la saxo.');return;}
+ if(staged.target==='payments'){commitExcelPaymentImport(staged);return;}
  const map=new Map(customers.map(c=>[String(c.SQN),c]));let added=0,updated=0,skipped=0;
  staged.accepted.forEach(row=>{
   const old=map.get(row.SQN);
