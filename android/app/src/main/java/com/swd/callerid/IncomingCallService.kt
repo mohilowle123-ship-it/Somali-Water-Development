@@ -11,6 +11,7 @@ import android.os.Build
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 class IncomingCallService : CallScreeningService() {
     override fun onScreenCall(details: Call.Details) {
@@ -24,21 +25,50 @@ class IncomingCallService : CallScreeningService() {
         val customer = runCatching {
             val arr = JSONArray(customers)
             (0 until arr.length()).map { arr.getJSONObject(it) }
-                 .firstOrNull { row -> val d = row.optJSONObject("customer_data") ?: JSONObject(); d.optString("SQN", d.optString("sqn")).filter(Char::isDigit).trimStart('0') == sqn.filter(Char::isDigit).trimStart('0') }
+                .firstOrNull { row ->
+                    val d = row.optJSONObject("customer_data") ?: JSONObject()
+                    val jsonSqn = d.optString("SQN", d.optString("sqn"))
+                    val tableSqn = row.optString("sqn")
+                    normalizeSqn(if (jsonSqn.isNotBlank()) jsonSqn else tableSqn) == normalizeSqn(sqn)
+                }
         }.getOrNull() ?: return
+
         val data = customer.optJSONObject("customer_data") ?: JSONObject()
-        val name = data.optString("name", data.optString("Name", "Macmiil"))
+        val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
         val due = data.optDouble("balance", data.optDouble("WG", 0.0))
-        val paid = data.optDouble("paid", 0.0)
         val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
+        val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", sqn)
+        val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
+
         val channelId = "swd_calls"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "SWD wicitaannada", NotificationManager.IMPORTANCE_HIGH))
-        val text = "SQN " + sqn + " • Dalac: $" + charge + " • La bixiyey: $" + paid + " • Haraa: $" + due
+        val text = "SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)} • Haraa: $ ${money(due)}"
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        notification.setSmallIcon(android.R.drawable.sym_call_incoming).setContentTitle(name).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+        notification.setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setContentTitle(name)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
         manager.notify(number.hashCode(), notification.build())
     }
+
+    private fun sumActivePayments(json: String, sqn: String): Double? = runCatching {
+        val arr = JSONArray(json)
+        var total = 0.0
+        var found = false
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            if (normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) && !row.optBoolean("cancelled", false)) {
+                total += row.optDouble("amount", 0.0)
+                found = true
+            }
+        }
+        if (found) total else null
+    }.getOrNull()
+
+    private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     private fun findSqnFromContacts(number: String): String? {
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
