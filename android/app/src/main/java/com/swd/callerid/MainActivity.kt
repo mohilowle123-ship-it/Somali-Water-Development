@@ -33,8 +33,9 @@ class MainActivity : Activity() {
                         val counts = result.getOrThrow()
                         showHome("Waa hagaag. ${counts.first} macmiil iyo ${counts.second} lacag-bixin ayaa la cusboonaysiiyey.")
                     } else {
-                        prefs.edit().remove("refresh_token").remove("access_token").apply()
-                        showSetup()
+                        // Keep the saved session: a data-sync/API error must not force
+                        // the user to enter Gmail and password again.
+                        showHome("Session-ka waa la hayaa, balse xogta lama cusboonaysiin: ${result.exceptionOrNull()?.message ?: "Cilad aan la aqoon"}. Taabo dib u cusboonaysii.")
                     }
                 }
             }
