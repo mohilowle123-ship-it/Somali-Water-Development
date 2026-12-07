@@ -23,7 +23,22 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showSetup()
+        val savedRefresh = prefs.getString("refresh_token", null)
+        if (!savedRefresh.isNullOrBlank()) {
+            showHome("Session-kii hore ayaa la soo celinayaa…")
+            thread {
+                val result = runCatching { refreshAndSync() }
+                runOnUiThread {
+                    if (result.isSuccess) {
+                        val counts = result.getOrThrow()
+                        showHome("Waa hagaag. ${counts.first} macmiil iyo ${counts.second} lacag-bixin ayaa la cusboonaysiiyey.")
+                    } else {
+                        prefs.edit().remove("refresh_token").remove("access_token").apply()
+                        showSetup()
+                    }
+                }
+            }
+        } else showSetup()
         requestScreeningRole()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
@@ -40,31 +55,10 @@ class MainActivity : Activity() {
         val button = Button(this).apply { text = "Xaqiiji oo soo deji macaamiisha" }
         val status = TextView(this).apply { text = "Geli email/password-ka SWD. Kadib oggolow Caller ID iyo Contacts."; setPadding(0,14,0,14) }
         root.addView(email); root.addView(password); root.addView(button); root.addView(status)
-        root.addView(Button(this).apply { text = "Fur SWD Water Collector"; setOnClickListener {
-            val w = WebView(this@MainActivity).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.databaseEnabled = true
-                settings.loadsImagesAutomatically = true
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                // Use the phone's actual screen width so the responsive mobile layout is used.
-                settings.useWideViewPort = false
-                settings.loadWithOverviewMode = false
-                settings.textZoom = 110
-                settings.setSupportZoom(true)
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-                isVerticalScrollBarEnabled = true
-                isHorizontalScrollBarEnabled = false
-                webViewClient = WebViewClient()
-            }
-            w.layoutParams = android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setContentView(w)
-            w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
-        }})
+        root.addView(Button(this).apply {
+            text = "Fur SWD Water Collector"
+            setOnClickListener { openWaterCollector() }
+        })
         button.setOnClickListener {
             val e=email.text.toString().trim(); val p=password.text.toString()
             if(e.isBlank() || p.isBlank()){ status.text="Fadlan geli email iyo password."; return@setOnClickListener }
@@ -74,11 +68,77 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     button.isEnabled=true
                     status.text = result.fold({ "Waa hagaag. ${it.first} macmiil iyo ${it.second} lacag-bixin ayaa la kaydiyey." }, { "Cilad: " + it.message })
-                    if(result.isSuccess) prefs.edit().putString("email",e).apply()
+                    if(result.isSuccess) {
+                        prefs.edit().putString("email",e).apply()
+                        val counts = result.getOrThrow()
+                        showHome("Waa hagaag. ${counts.first} macmiil iyo ${counts.second} lacag-bixin ayaa la kaydiyey.")
+                    }
                 }
             }
         }
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun showHome(message: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 32, 28, 24)
+            setBackgroundColor(Color.WHITE)
+        }
+        root.addView(TextView(this).apply {
+            text = "SWD Caller ID"
+            textSize = 25f
+            setTextColor(Color.rgb(16,36,58))
+        })
+        val status = TextView(this).apply {
+            text = message
+            textSize = 15f
+            setPadding(0, 18, 0, 18)
+        }
+        root.addView(status)
+        root.addView(Button(this).apply {
+            text = "Dib u cusboonaysii xogta"
+            setOnClickListener {
+                isEnabled = false
+                status.text = "Xogta ayaa la cusboonaysiinayaa…"
+                thread {
+                    val result = runCatching { refreshAndSync() }
+                    runOnUiThread {
+                        isEnabled = true
+                        status.text = result.fold(
+                            { "Waa hagaag. ${it.first} macmiil iyo ${it.second} lacag-bixin ayaa la cusboonaysiiyey." },
+                            { "Cilad: ${it.message}" }
+                        )
+                    }
+                }
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Fur SWD Water Collector"
+            setOnClickListener { openWaterCollector() }
+        })
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun openWaterCollector() {
+        val w = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.useWideViewPort = false
+            settings.loadWithOverviewMode = false
+            settings.textZoom = 110
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            isVerticalScrollBarEnabled = true
+            isHorizontalScrollBarEnabled = false
+            webViewClient = WebViewClient()
+        }
+        setContentView(w)
+        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
     }
 
     private fun requestScreeningRole() {
@@ -90,6 +150,30 @@ class MainActivity : Activity() {
     private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
         val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password).toString(), null)
         val token = auth.getString("access_token")
+        prefs.edit()
+            .putString("access_token", token)
+            .putString("refresh_token", auth.getString("refresh_token"))
+            .apply()
+        return syncData(token)
+    }
+
+    private fun refreshAndSync(): Pair<Int, Int> {
+        val oldRefreshToken = prefs.getString("refresh_token", null)
+            ?: throw IllegalStateException("Session ma jirto. Fadlan mar keliya dib u xaqiiji.")
+        val auth = requestObject(
+            "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", oldRefreshToken).toString(),
+            null
+        )
+        val token = auth.getString("access_token")
+        prefs.edit()
+            .putString("access_token", token)
+            .putString("refresh_token", auth.getString("refresh_token"))
+            .apply()
+        return syncData(token)
+    }
+
+    private fun syncData(token: String): Pair<Int, Int> {
         val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=sqn,customer_data&limit=10000", token)
         val payments = requestArray("$supabaseUrl/rest/v1/swd_payments?select=customer_sqn,amount,cancelled&cancelled=eq.false&limit=10000", token)
         prefs.edit()
