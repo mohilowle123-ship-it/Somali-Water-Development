@@ -10,7 +10,6 @@ import android.webkit.WebViewClient
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
-import androidx.core.app.ActivityCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -27,9 +26,9 @@ class MainActivity : Activity() {
         showSetup()
         requestScreeningRole()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), 42)
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
     }
 
     private fun showSetup() {
@@ -70,7 +69,7 @@ class MainActivity : Activity() {
     private fun signInAndSync(email: String, password: String): Int {
         val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password).toString(), null)
         val token = auth.getString("access_token")
-        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=sqn,customer_data&limit=10000", token)
+        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=customer_data&limit=10000", token)
         prefs.edit().putString("customers_json",rows.toString()).apply()
         return rows.length()
     }
