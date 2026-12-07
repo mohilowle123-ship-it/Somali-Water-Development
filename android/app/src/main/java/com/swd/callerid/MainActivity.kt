@@ -47,12 +47,12 @@ class MainActivity : Activity() {
         button.setOnClickListener {
             val e=email.text.toString().trim(); val p=password.text.toString()
             if(e.isBlank() || p.isBlank()){ status.text="Fadlan geli email iyo password."; return@setOnClickListener }
-            button.isEnabled=false; status.text="Xogta macaamiisha ayaa la soo dejinayaa…"
+            button.isEnabled=false; status.text="Xogta macaamiisha iyo lacag-bixinta ayaa la soo dejinayaa…"
             thread {
                 val result = runCatching { signInAndSync(e,p) }
                 runOnUiThread {
                     button.isEnabled=true
-                    status.text = result.fold({ "Waa hagaag. " + it + " macmiil ayaa la kaydiyey." }, { "Cilad: " + it.message })
+                    status.text = result.fold({ "Waa hagaag. ${it.first} macmiil iyo ${it.second} lacag-bixin ayaa la kaydiyey." }, { "Cilad: " + it.message })
                     if(result.isSuccess) prefs.edit().putString("email",e).apply()
                 }
             }
@@ -66,12 +66,17 @@ class MainActivity : Activity() {
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 41)
     }
 
-    private fun signInAndSync(email: String, password: String): Int {
+    private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
         val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password).toString(), null)
         val token = auth.getString("access_token")
-        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=customer_data&limit=10000", token)
-        prefs.edit().putString("customers_json",rows.toString()).apply()
-        return rows.length()
+        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=sqn,customer_data&limit=10000", token)
+        val payments = requestArray("$supabaseUrl/rest/v1/swd_payments?select=customer_sqn,amount,cancelled&cancelled=eq.false&limit=10000", token)
+        prefs.edit()
+            .putString("customers_json",rows.toString())
+            .putString("payments_json",payments.toString())
+            .putLong("last_sync",System.currentTimeMillis())
+            .apply()
+        return Pair(rows.length(), payments.length())
     }
 
     private fun requestObject(url: String, body: String, token: String?): JSONObject = JSONObject(http(url, "POST", body, token))
