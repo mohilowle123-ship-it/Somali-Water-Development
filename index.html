@@ -1325,44 +1325,40 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
      if(!appointment||!swdUser||!swdSupabase)throw new Error('Akoonka cloud-ka kuma xirna. Ballanta lama tirtirin.');
      if(swdHydrating)throw new Error('Xogta wali way soo degaysaa. Sug dhowr ilbiriqsi oo mar kale isku day.');
      if(swdCloudTimer){clearTimeout(swdCloudTimer);swdCloudTimer=null;}
-     const key=swdAppointmentKey(appointment);
-     let cloudId=swdCloudAppointmentIds.get(key);
-     // Always resolve the database row before claiming success. Older records may
-     // have been saved without a stable id inside appointment_data.
+     // Resolve the target from the live database every time. Never trust a cached
+     // local-to-cloud ID map on its own: stale IDs can make an old appointment reappear.
      const {data:rows,error:readError}=await swdSupabase.from('swd_appointments')
        .select('id,appointment_data').eq('owner_id',swdUser.id);
      if(readError)throw readError;
-     if(!cloudId){
-       const same=(rows||[]).filter(r=>{
-         const a=r.appointment_data||{};
-         if(appointment.id&&a.id&&String(a.id)===String(appointment.id))return true;
-         return String(a.sqn||'')===String(appointment.sqn||'')
-           &&String(a.date||'')===String(appointment.date||'')
-           &&String(a.time||'')===String(appointment.time||'')
-           &&String(a.name||'')===String(appointment.name||'')
-           &&String(a.note||'')===String(appointment.note||'')
-           &&String(a.status||'Sugaya')===String(appointment.status||'Sugaya');
-       });
-       if(same.length>1)throw new Error('Waxaa jira ballamo isku mid ah. Lama tirtirin si aan mid khaldan loo saarin.');
-       if(same.length===1)cloudId=same[0].id;
+     const same=(rows||[]).filter(r=>{
+       const a=r.appointment_data||{};
+       const samePayload=String(a.sqn||'')===String(appointment.sqn||'')
+         &&String(a.date||'')===String(appointment.date||'')
+         &&String(a.time||'')===String(appointment.time||'')
+         &&String(a.name||'')===String(appointment.name||'')
+         &&String(a.note||'')===String(appointment.note||'')
+         &&String(a.status||'Sugaya')===String(appointment.status||'Sugaya');
+       const sameStoredId=!!(appointment.id&&a.id&&String(a.id)===String(appointment.id));
+       const mappedId=String(swdCloudAppointmentIds.get(swdAppointmentKey(appointment))||'');
+       return samePayload||sameStoredId||(mappedId&&String(r.id)===mappedId);
+     });
+     if(same.length!==1){
+       if(same.length>1)throw new Error('Waxaa jira ballamo isku xog ah. Lama tirtirin si aan mid khaldan loo saarin.');
+       throw new Error('Ballantan lagama helin kaydka online-ka. Xogta lama tirtirin; dib u cusboonaysii app-ka.');
      }
-     if(!cloudId)throw new Error('Ballantan lagama helin kaydka online-ka. Xogta lama tirtirin; dib u cusboonaysii app-ka.');
-     const {data,error}=await swdSupabase.from('swd_appointments').delete()
-       .eq('owner_id',swdUser.id).eq('id',cloudId).select('id');
-     if(error)throw error;
-     let confirmed=!!(data&&data.some(r=>String(r.id)===String(cloudId)));
-     if(!confirmed){
-       const {data:remaining,error:verifyError}=await swdSupabase.from('swd_appointments')
-         .select('id').eq('owner_id',swdUser.id).eq('id',cloudId);
-       if(verifyError)throw verifyError;
-       confirmed=!(remaining||[]).some(r=>String(r.id)===String(cloudId));
-     }
-     if(!confirmed)throw new Error('Kaydka online-ka wali wuu hayaa ballantan. Tirtiriddu ma dhicin.');
-     swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);
+     const cloudId=String(same[0].id);
+     const {error:deleteError}=await swdSupabase.from('swd_appointments').delete()
+       .eq('owner_id',swdUser.id).eq('id',cloudId);
+     if(deleteError)throw deleteError;
+     const {data:remaining,error:verifyError}=await swdSupabase.from('swd_appointments')
+       .select('id').eq('owner_id',swdUser.id).eq('id',cloudId);
+     if(verifyError)throw verifyError;
+     if((remaining||[]).some(r=>String(r.id)===cloudId))
+       throw new Error('Kaydka online-ka wali wuu hayaa ballantan. Tirtiriddu ma dhicin.');
      for(const [mappedKey,mappedId] of swdCloudAppointmentIds.entries()){
-       if(String(mappedId)===String(cloudId)){swdCloudAppointmentIds.delete(mappedKey);swdCloudAppointmentKeys.delete(mappedKey);}
+       if(String(mappedId)===cloudId){swdCloudAppointmentIds.delete(mappedKey);swdCloudAppointmentKeys.delete(mappedKey);}
      }
-     console.info('SWD appointment cloud deletion confirmed:',cloudId);
+     console.info('SWD appointment cloud deletion verified:',cloudId);
      return true;
    });
  };
