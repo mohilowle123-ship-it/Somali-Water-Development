@@ -157,13 +157,16 @@ class MainActivity : Activity() {
 
     private fun launchExternal(intent: Intent, message: String): Boolean {
         return try {
-            if (intent.resolveActivity(packageManager) == null) {
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                true
-            } else {
-                startActivity(intent)
-                true
-            }
+            // Do not use resolveActivity(): Android package-visibility rules can hide
+            // installed dialer/SMS/WhatsApp apps and incorrectly report "not found".
+            startActivity(intent)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            true
+        } catch (e: SecurityException) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            true
         } catch (e: Exception) {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             true
@@ -173,10 +176,15 @@ class MainActivity : Activity() {
     private fun openContactAction(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: return false
         when (scheme) {
-            "tel" -> return launchExternal(
-                Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(uri.schemeSpecificPart))),
-                "Ma jiro barnaamij wicitaan oo telefoonkan ku jira."
-            )
+            "tel" -> {
+                val number = uri.schemeSpecificPart.substringBefore('?').trim()
+                if (number.isBlank()) {
+                    Toast.makeText(this, "Lambarka macmiilka lama hayo.", Toast.LENGTH_LONG).show()
+                    return true
+                }
+                return launchExternal(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)),
+                    "Furaha wicitaanka lama heli karo. Hubi dialer-ka telefoonka.")
+            }
             "sms", "smsto", "mms", "mmsto" -> {
                 val number = uri.schemeSpecificPart.substringBefore('?').substringBefore(';').trim()
                 if (number.isBlank()) {
@@ -188,27 +196,27 @@ class MainActivity : Activity() {
                 val smsIntent = Intent(Intent.ACTION_SENDTO, smsUri).apply {
                     if (body.isNotBlank()) putExtra("sms_body", body)
                 }
-                return launchExternal(smsIntent, "Ma jiro SMS app diyaar ah. Fadlan ku rakib ama dooro SMS app.")
+                return launchExternal(smsIntent, "Furaha SMS lama heli karo. Hubi in Messages/SMS la rakibay.")
             }
             "https" -> {
                 val host = uri.host?.lowercase() ?: return false
                 if (host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com") {
-                    val whatsapp = Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp")
-                    if (whatsapp.resolveActivity(packageManager) != null) {
-                        startActivity(whatsapp)
+                    val whatsappUri = if (host == "api.whatsapp.com") uri else uri
+                    // Try regular WhatsApp, then Business, then Android's normal app-link resolver.
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, whatsappUri).setPackage("com.whatsapp"))
                         return true
-                    }
-                    val whatsappBusiness = Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp.w4b")
-                    if (whatsappBusiness.resolveActivity(packageManager) != null) {
-                        startActivity(whatsappBusiness)
+                    } catch (_: Exception) {}
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, whatsappUri).setPackage("com.whatsapp.w4b"))
                         return true
-                    }
-                    return launchExternal(Intent(Intent.ACTION_VIEW, uri),
-                        "WhatsApp lama helin. Ku rakib WhatsApp ama WhatsApp Business.")
+                    } catch (_: Exception) {}
+                    return launchExternal(Intent(Intent.ACTION_VIEW, whatsappUri),
+                        "WhatsApp lama furi karin. Hubi rakibidda WhatsApp ama WhatsApp Business.")
                 }
             }
             "whatsapp" -> return launchExternal(Intent(Intent.ACTION_VIEW, uri),
-                "WhatsApp lama helin. Fadlan ku rakib WhatsApp.")
+                "WhatsApp lama furi karin. Hubi rakibidda WhatsApp.")
         }
         return false
     }
