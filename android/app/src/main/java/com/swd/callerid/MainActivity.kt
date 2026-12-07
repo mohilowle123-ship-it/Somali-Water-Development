@@ -41,7 +41,14 @@ class MainActivity : Activity() {
         val status = TextView(this).apply { text = "Geli email/password-ka SWD. Kadib oggolow Caller ID iyo Contacts."; setPadding(0,14,0,14) }
         root.addView(email); root.addView(password); root.addView(button); root.addView(status)
         root.addView(Button(this).apply { text = "Fur SWD Water Collector"; setOnClickListener {
-            val w = WebView(this@MainActivity); w.settings.javaScriptEnabled = true; w.webViewClient = WebViewClient()
+            val w = WebView(this@MainActivity).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                webViewClient = WebViewClient()
+            }
             setContentView(w); w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
         }})
         button.setOnClickListener {
