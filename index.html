@@ -473,7 +473,7 @@ async function cancelLedgerReceipt(sqn,ledgerId){
  swdPaymentRows=(swdPaymentRows||[]).map(p=>String(p.id)===String(ledgerId)?{...p,cancelled:true,cancel_reason:reason.trim(),cancelled_at:isoStamp,cancelled_by:collector}:p);
  const c=customers.find(x=>String(x.SQN)===String(sqn));
  if(c){const legacyPaid=(c.payments||[]).filter(p=>!p.ledgerId&&!p.cancelled).reduce((sum,p)=>sum+n(p.amount),0);const ledgerPaid=swdPaymentRows.filter(p=>String(p.customer_sqn)===String(sqn)&&String(p.customer_owner_id||'')===String(swdUser?.id||'')&&!p.cancelled).reduce((sum,p)=>sum+n(p.amount),0);c.paid=legacyPaid+ledgerPaid;syncCustomerBalance(c);}
- saveAll();drawAll();openPay(sqn);
+ saveAll();drawAll();drawDailyCollection();drawReceiptCancellation();drawCashReport();openPay(sqn);
 }
 function previewQuickPayment(sqn){
  const input=document.getElementById('quickPaid-'+sqn);
@@ -516,7 +516,7 @@ async function cancelReceipt(sqn,index,fromReport=false){
  }
  p.cancelled=true;p.cancelledAt=stamp;p.cancelReason=reason.trim();p.cancelledBy=collector;
  c.paid=(c.payments||[]).filter(x=>!x.cancelled).reduce((sum,x)=>sum+n(x.amount),0);syncCustomerBalance(c);
- saveAll();drawAll();if(fromReport){drawCashReport();}else{openPay(sqn);}
+ saveAll();drawAll();drawDailyCollection();drawReceiptCancellation();drawCashReport();if(fromReport){drawCashReport();}else{openPay(sqn);}
 }
 async function savePayment(sqn){
  let c=customers.find(x=>String(x.SQN)===String(sqn));
