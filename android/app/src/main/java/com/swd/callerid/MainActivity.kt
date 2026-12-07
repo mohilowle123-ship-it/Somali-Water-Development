@@ -130,6 +130,7 @@ class MainActivity : Activity() {
             settings.databaseEnabled = true
             settings.loadsImagesAutomatically = true
             settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             settings.useWideViewPort = false
             settings.loadWithOverviewMode = false
             settings.textZoom = 110
@@ -152,7 +153,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(w)
-        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
+        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261207-contact-sync")
     }
 
     private fun launchExternal(intent: Intent, message: String): Boolean {
