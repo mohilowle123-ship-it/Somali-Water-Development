@@ -968,7 +968,7 @@ function closeAppointment(){document.getElementById('apptModal').classList.remov
 function saveAppointment(){const sqn=clean(document.getElementById('aSqn').value),date=document.getElementById('aDate').value,time=document.getElementById('aTime').value,c=customers.find(x=>String(x.SQN)===sqn);if(!sqn||!date||!time){alert('Fadlan dooro macmiil, taariikh iyo saacad.');return;}appointments.push({id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9),sqn,date,time,name:c?c.name:'Macmiil aan liiska ku jirin',zone:c?c.zone:'',note:clean(document.getElementById('aNote').value),status:'Sugaya'});saveAll();closeAppointment();drawAppointments();drawHome();drawReports();alert('Ballanta waa la kaydiyey.');}
 function drawAppointments(){let q=(document.getElementById('apptSearch')?.value||'').toLowerCase();appointments.forEach(a=>{if(!a.id)a.id='legacy-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);});let arr=appointments.map(a=>({...a})).filter(a=>[a.sqn,a.name,a.zone,a.date].join(' ').toLowerCase().includes(q)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));document.getElementById('apptBody').innerHTML=arr.map(a=>`<tr><td>${a.date}</td><td>${a.time}</td><td>${a.sqn}</td><td>${a.name}</td><td>${a.zone}</td><td>${a.note}</td><td><select onchange="changeStatusById('${a.id}',this.value)"><option ${a.status==='Sugaya'?'selected':''}>Sugaya</option><option ${a.status==='La qabtay'?'selected':''}>La qabtay</option><option ${a.status==='La baajiyey'?'selected':''}>La baajiyey</option></select></td><td><button class="smallbtn danger" onclick="deleteAppointmentById('${a.id}')">Tirtir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Weli ballan lama qorin.</td></tr>';saveAll();}
 function changeStatusById(id,v){const a=appointments.find(x=>String(x.id)===String(id));if(!a)return;a.status=v;saveAll();drawAppointments();drawHome();drawReports();}
-function deleteAppointmentById(id){const index=appointments.findIndex(a=>String(a.id)===String(id));if(index<0){alert('Ballanta lama helin. Fadlan dib u cusboonaysii bogga.');return;}if(!confirm('Ma tirtiraysaa ballantan? Tirtiriddu waa kama dambays.'))return;appointments.splice(index,1);saveAll();drawAppointments();drawCustomers();drawHome();drawReports();alert('Ballanta waa la tirtiray.');}
+function deleteAppointmentById(id){const index=appointments.findIndex(a=>String(a.id)===String(id));if(index<0){alert('Ballanta lama helin. Fadlan dib u cusboonaysii bogga.');return;}if(!confirm('Ma tirtiraysaa ballantan? Tirtiriddu waa kama dambays.'))return;const removed=appointments[index];appointments.splice(index,1);saveAll();drawAppointments();drawCustomers();drawHome();drawReports();if(typeof window.swdDeleteAppointmentFromCloud==='function')window.swdDeleteAppointmentFromCloud(removed);alert('Ballanta waa laga saaray liiska. Haddii internet jiro, tirtiridda cloud-ka si toos ah ayaa loo dirayaa.');}
 function changeStatus(i,v){if(!appointments[i])return;appointments[i].status=v;saveAll();drawAppointments();drawHome();drawReports();}
 function deleteAppointment(i){if(!appointments[i])return;deleteAppointmentById(appointments[i].id);}
 function resetZoneReportFilters(){
@@ -1239,10 +1239,54 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    }).catch(e=>{swdHydrating=false;throw e;});
  }
 
+ async function syncAppointmentsToCloud(){
+   if(!swdUser||swdHydrating||!swdSupabase)return;
+   const localAppointmentKeys=new Set(appointments.map(swdAppointmentKey));
+   const removedEntries=[...swdCloudAppointmentIds.entries()].filter(([key])=>!localAppointmentKeys.has(key));
+   for(let i=0;i<removedEntries.length;i+=100){
+     const batch=removedEntries.slice(i,i+100);
+     const ids=batch.map(([,id])=>id);
+     const {data,error}=await swdSupabase.from('swd_appointments').delete()
+       .eq('owner_id',swdUser.id).in('id',ids).select('id');
+     if(error)throw error;
+     const deleted=new Set((data||[]).map(r=>String(r.id)));
+     batch.forEach(([key,id])=>{if(deleted.has(String(id))){swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);}});
+     if(deleted.size!==ids.length)throw new Error('Qaar ka mid ah ballamaha cloud-ka lama tirtirin. Dib u cusboonaysii app-ka oo mar kale isku day.');
+   }
+   const newAppointments=appointments.filter(a=>!swdCloudAppointmentIds.has(swdAppointmentKey(a)));
+   const apptRows=newAppointments.map(a=>({owner_id:swdUser.id,appointment_data:a,updated_at:new Date().toISOString()}));
+   if(apptRows.length){
+     const {data,error}=await swdSupabase.from('swd_appointments').insert(apptRows).select('id,appointment_data');
+     if(error)throw error;
+     (data||[]).forEach(r=>{const key=swdAppointmentKey(r.appointment_data);swdCloudAppointmentIds.set(key,r.id);swdCloudAppointmentKeys.add(key);});
+     if((data||[]).length!==apptRows.length)throw new Error('Ballamaha cusub dhammaantood cloud-ka ma gaarin.');
+   }
+ }
+ window.swdDeleteAppointmentFromCloud=async function(appointment){
+   if(!appointment||!swdUser||!swdSupabase||swdHydrating)return;
+   const key=swdAppointmentKey(appointment), cloudId=swdCloudAppointmentIds.get(key);
+   if(!cloudId){scheduleCloudSave();return;}
+   try{
+     const {data,error}=await swdSupabase.from('swd_appointments').delete()
+       .eq('owner_id',swdUser.id).eq('id',cloudId).select('id');
+     if(error)throw error;
+     if(!data||!data.length)throw new Error('Supabase ma xaqiijin tirtiridda ballanta.');
+     swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);
+     console.info('SWD appointment deleted from cloud:',cloudId);
+   }catch(e){
+     console.error('SWD appointment cloud delete failed:',e);
+     setMsg('Ballanta cloud-ka lagama tirtirin: '+(e.message||e)+'. Internet-ka hubi, kadib dib u cusboonaysii.');
+     scheduleCloudSave();
+   }
+ };
  function scheduleCloudSave(){
    if(!swdUser||swdHydrating)return;
    clearTimeout(swdCloudTimer);
    swdCloudTimer=setTimeout(async()=>{
+     // Appointment synchronization is independent of customer sync. A customer
+     // version conflict must never block appointment deletion on Android.
+     try{await syncAppointmentsToCloud();}
+     catch(e){console.error('SWD appointment sync failed:',e);setMsg('Ballan sync cilad: '+(e.message||e));}
      try{
        const {data:remoteRows,error:remoteError}=await swdSupabase.from('swd_customers').select('sqn,updated_at').eq('owner_id',swdUser.id);
        if(remoteError)throw remoteError;
@@ -1256,24 +1300,9 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
          if(error)throw error;
        }
        rows.forEach(r=>swdCloudVersions.set(r.sqn,saveStamp));
-       const localAppointmentKeys=new Set(appointments.map(swdAppointmentKey));
-       const removedAppointmentIds=[...swdCloudAppointmentIds.entries()].filter(([key])=>!localAppointmentKeys.has(key)).map(([,id])=>id);
-       for(let i=0;i<removedAppointmentIds.length;i+=100){
-         const batch=removedAppointmentIds.slice(i,i+100);
-         const {error}=await swdSupabase.from('swd_appointments').delete().eq('owner_id',swdUser.id).in('id',batch);
-         if(error)throw error;
-         batch.forEach(id=>{for(const [key,value] of swdCloudAppointmentIds.entries())if(value===id){swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);}});
-       }
-       const newAppointments=appointments.filter(a=>!swdCloudAppointmentIds.has(swdAppointmentKey(a)));
-       const apptRows=newAppointments.map(a=>({owner_id:swdUser.id,appointment_data:a,updated_at:new Date().toISOString()}));
-       if(apptRows.length){
-         const {data,error}=await swdSupabase.from('swd_appointments').insert(apptRows).select('id,appointment_data');
-         if(error)throw error;
-         (data||[]).forEach(r=>{const key=swdAppointmentKey(r.appointment_data);swdCloudAppointmentIds.set(key,r.id);swdCloudAppointmentKeys.add(key);});
-       }
        console.info('SWD cloud sync complete');
-     }catch(e){console.error('SWD cloud sync failed:',e);setMsg('Cloud sync cilad: '+(e.message||e));}
-   },1200);
+     }catch(e){console.error('SWD customer cloud sync failed:',e);setMsg('Customer cloud sync cilad: '+(e.message||e));}
+   },300);
  }
  const originalSaveAll=saveAll;
  saveAll=function(){originalSaveAll();scheduleCloudSave();};
