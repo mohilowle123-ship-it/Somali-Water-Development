@@ -24,7 +24,7 @@ class IncomingCallService : CallScreeningService() {
         val customer = runCatching {
             val arr = JSONArray(customers)
             (0 until arr.length()).map { arr.getJSONObject(it) }
-                .firstOrNull { it.optString("sqn").filter(Char::isDigit).trimStart('0') == sqn.filter(Char::isDigit).trimStart('0') }
+                 .firstOrNull { row -> val d = row.optJSONObject("customer_data") ?: JSONObject(); d.optString("SQN", d.optString("sqn")).filter(Char::isDigit).trimStart('0') == sqn.filter(Char::isDigit).trimStart('0') }
         }.getOrNull() ?: return
         val data = customer.optJSONObject("customer_data") ?: JSONObject()
         val name = data.optString("name", data.optString("Name", "Macmiil"))
