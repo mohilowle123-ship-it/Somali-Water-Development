@@ -1134,7 +1134,7 @@ function restoreBackup(e){
  reader.onerror=()=>alert('Faylka lama akhrin karin. Isku day in aad Backup-ka dib u soo dejiso.');
  reader.readAsText(f);
 }
-let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = false, swdCloudVersions = new Map(), swdCloudAppointmentKeys = new Set(), swdCloudAppointmentIds = new Map(), swdIsSuperAdmin = false, swdProfileName = '', swdPaymentRows = [];
+let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = false, swdCloudVersions = new Map(), swdCloudAppointmentKeys = new Set(), swdCloudAppointmentIds = new Map(), swdIsSuperAdmin = false, swdProfileName = '', swdPaymentRows = []; let swdAppointmentChannel = null;
 function swdAppointmentKey(a){return String(a.id||JSON.stringify([a.sqn,a.date,a.time,a.name,a.note,a.status]));}
 function drawAll(){drawHome();drawCustomers();drawBilled();drawUnbilled();drawAppointments();drawReports();}
 document.getElementById('search').addEventListener('input',drawCustomers);document.getElementById('zone').addEventListener('change',drawCustomers);document.getElementById('status').addEventListener('change',drawCustomers);document.getElementById('unbilledSearch').addEventListener('input',drawUnbilled);document.getElementById('billedSearch').addEventListener('input',drawBilled);document.getElementById('apptSearch').addEventListener('input',drawAppointments);
@@ -1253,10 +1253,45 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
        localStorage.setItem(cloudVersionKey,SWD_DATA_VERSION);
      }
      swdHydrating=false;
+     subscribeAppointmentsRealtime();
      if(migratedCount>0&&!needsRosterMigration) saveAll();
    }).catch(e=>{swdHydrating=false;throw e;});
  }
 
+ function renderAppointmentRealtimeUpdate(){
+   try{localStorage.setItem(KEY,JSON.stringify({customers,appointments}));localStorage.setItem('waterCollectorAppointmentsV2',JSON.stringify(appointments));}catch(e){}
+   drawAppointments();drawCustomers();drawHome();drawReports();
+ }
+ function subscribeAppointmentsRealtime(){
+   if(!swdSupabase||!swdUser)return;
+   if(swdAppointmentChannel){swdSupabase.removeChannel(swdAppointmentChannel);swdAppointmentChannel=null;}
+   const ownerId=String(swdUser.id);
+   swdAppointmentChannel=swdSupabase.channel('swd-appointments-'+ownerId)
+     .on('postgres_changes',{event:'*',schema:'public',table:'swd_appointments',filter:'owner_id=eq.'+ownerId},payload=>{
+       if(swdHydrating)return;
+       if(payload.eventType==='DELETE'){
+         const cloudId=String(payload.old&&payload.old.id||'');
+         let removedKey=null;
+         for(const [key,id] of swdCloudAppointmentIds.entries()){if(String(id)===cloudId){removedKey=key;break;}}
+         if(removedKey!==null){
+           swdCloudAppointmentIds.delete(removedKey);swdCloudAppointmentKeys.delete(removedKey);
+           appointments=appointments.filter(a=>swdAppointmentKey(a)!==removedKey);
+           renderAppointmentRealtimeUpdate();
+         }
+         return;
+       }
+       const row=payload.new;
+       if(!row||!row.id||!row.appointment_data)return;
+       const appointment={...row.appointment_data};
+       if(!appointment.id)appointment.id='cloud-'+row.id;
+       const key=swdAppointmentKey(appointment);
+       const existingIndex=appointments.findIndex(a=>swdAppointmentKey(a)===key||String(swdCloudAppointmentIds.get(swdAppointmentKey(a))||'')===String(row.id));
+       if(existingIndex>=0)appointments[existingIndex]=appointment;else appointments.push(appointment);
+       swdCloudAppointmentIds.set(key,row.id);swdCloudAppointmentKeys.add(key);
+       renderAppointmentRealtimeUpdate();
+     })
+     .subscribe(status=>{if(status==='SUBSCRIBED')console.info('SWD live appointment sync connected');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('SWD appointment realtime status:',status);});
+ }
  async function syncAppointmentsToCloud(){
    if(!swdUser||swdHydrating||!swdSupabase)return;
    const localAppointmentKeys=new Set(appointments.map(swdAppointmentKey));
