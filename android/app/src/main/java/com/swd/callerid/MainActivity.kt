@@ -155,41 +155,60 @@ class MainActivity : Activity() {
         w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
     }
 
-    private fun openContactAction(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase() ?: return false
-        try {
-            when (scheme) {
-                "tel" -> {
-                    startActivity(Intent(Intent.ACTION_DIAL, uri))
-                    return true
-                }
-                "sms", "smsto", "mms", "mmsto" -> {
-                    val number = uri.schemeSpecificPart.substringBefore('?').substringBefore(';')
-                    if (number.isBlank()) {
-                        Toast.makeText(this, "Lambarka macmiilka lama hayo.", Toast.LENGTH_LONG).show()
-                        return true
-                    }
-                    val body = uri.getQueryParameter("body") ?: ""
-                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
-                    if (body.isNotBlank()) smsIntent.putExtra("sms_body", body)
-                    startActivity(smsIntent)
-                    return true
-                }
-                "https" -> {
-                    val host = uri.host?.lowercase() ?: ""
-                    if (host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com") {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        return true
-                    }
-                }
-                "whatsapp" -> {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    return true
-                }
+    private fun launchExternal(intent: Intent, message: String): Boolean {
+        return try {
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                true
+            } else {
+                startActivity(intent)
+                true
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Furitaanka adeegga wuu fashilmay: ${e.message ?: "hubi app-ka telefoonka/SMS/WhatsApp"}", Toast.LENGTH_LONG).show()
-            return true
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            true
+        }
+    }
+
+    private fun openContactAction(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        when (scheme) {
+            "tel" -> return launchExternal(
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(uri.schemeSpecificPart))),
+                "Ma jiro barnaamij wicitaan oo telefoonkan ku jira."
+            )
+            "sms", "smsto", "mms", "mmsto" -> {
+                val number = uri.schemeSpecificPart.substringBefore('?').substringBefore(';').trim()
+                if (number.isBlank()) {
+                    Toast.makeText(this, "Lambarka macmiilka lama hayo.", Toast.LENGTH_LONG).show()
+                    return true
+                }
+                val body = uri.getQueryParameter("body") ?: ""
+                val smsUri = Uri.fromParts("smsto", number, null)
+                val smsIntent = Intent(Intent.ACTION_SENDTO, smsUri).apply {
+                    if (body.isNotBlank()) putExtra("sms_body", body)
+                }
+                return launchExternal(smsIntent, "Ma jiro SMS app diyaar ah. Fadlan ku rakib ama dooro SMS app.")
+            }
+            "https" -> {
+                val host = uri.host?.lowercase() ?: return false
+                if (host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com") {
+                    val whatsapp = Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp")
+                    if (whatsapp.resolveActivity(packageManager) != null) {
+                        startActivity(whatsapp)
+                        return true
+                    }
+                    val whatsappBusiness = Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp.w4b")
+                    if (whatsappBusiness.resolveActivity(packageManager) != null) {
+                        startActivity(whatsappBusiness)
+                        return true
+                    }
+                    return launchExternal(Intent(Intent.ACTION_VIEW, uri),
+                        "WhatsApp lama helin. Ku rakib WhatsApp ama WhatsApp Business.")
+                }
+            }
+            "whatsapp" -> return launchExternal(Intent(Intent.ACTION_VIEW, uri),
+                "WhatsApp lama helin. Fadlan ku rakib WhatsApp.")
         }
         return false
     }
