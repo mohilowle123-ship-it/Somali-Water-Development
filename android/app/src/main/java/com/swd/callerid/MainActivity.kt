@@ -193,11 +193,24 @@ class MainActivity : Activity() {
                     return true
                 }
                 val body = uri.getQueryParameter("body") ?: ""
-                val smsUri = Uri.fromParts("smsto", number, null)
+                // Put the message in both the smsto URI and the standard extra.
+                // Several Android messaging apps ignore sms_body when it is only an extra.
+                val smsUri = Uri.fromParts("smsto", number, null).buildUpon()
+                    .appendQueryParameter("body", body).build()
                 val smsIntent = Intent(Intent.ACTION_SENDTO, smsUri).apply {
                     if (body.isNotBlank()) putExtra("sms_body", body)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }
-                return launchExternal(smsIntent, "Furaha SMS lama heli karo. Hubi in Messages/SMS la rakibay.")
+                return try {
+                    startActivity(smsIntent)
+                    true
+                } catch (e: android.content.ActivityNotFoundException) {
+                    val fallback = Intent(Intent.ACTION_VIEW).setDataAndType(smsUri, "vnd.android-dir/mms-sms")
+                    launchExternal(fallback, "Furaha SMS lama heli karo. Hubi in Messages/SMS la rakibay.")
+                } catch (e: Exception) {
+                    Toast.makeText(this, "SMS lama furi karin: ${e.message ?: "hubi Messages"}", Toast.LENGTH_LONG).show()
+                    true
+                }
             }
             "https" -> {
                 val host = uri.host?.lowercase() ?: return false
