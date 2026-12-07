@@ -1065,7 +1065,9 @@ function drawReceiptCancellation(){
  const all=getAllPaymentRows().filter(r=>!r.cancelled);
  const rows=all.filter(r=>(!from||!r.date||r.date>=from)&&(!to||!r.date||r.date<=to)&&(!from||!to||from<=to)&&(!q||[r.sqn,r.name,r.receipt,r.zone,r.collector].some(v=>clean(v).toLowerCase().includes(q)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  body.innerHTML=rows.map(r=>'<tr><td>'+clean(r.date||'—')+'</td><td>'+clean(r.sqn)+'</td><td>'+clean(r.name)+'</td><td>'+clean(r.receipt)+'</td><td>'+clean(r.zone)+'</td><td>'+clean(r.collector)+'</td><td><strong>'+fmt(r.amount)+' $</strong></td><td><button type="button" class="smallbtn" onclick="openPay(decodeURIComponent(\''+encodeURIComponent(r.sqn)+'\'))">Dooro / Kansal</button></td></tr>').join('')||'<tr><td colspan="8" class="empty">Rasiid lacag la qabtay lama helin.</td></tr>';
- stats.innerHTML=card('Rasiidyada firfircoon',rows.length)+card('Wadarta lacagta',fmt(rows.reduce((s,r)=>s+(Number(r.amount)||0),0))+' 
+ stats.innerHTML=card('Rasiidyada firfircoon',rows.length)+card('Wadarta lacagta',fmt(rows.reduce((sum,r)=>sum+(Number(r.amount)||0),0))+' $');
+}
+function downloadCancellationReport(){
  const rows=getAllPaymentRows().filter(r=>r.cancelled).map(r=>({'Taariikh':r.date,'Receipt ID':r.receipt,'SQN':r.sqn,'Macmiil':r.name,'Zone':r.zone,'Lacag':r.amount,'Habka':r.method,'Qofka qabtay':r.collector,'Xaalad':'Cancelled','Sababta kansaladda':r.cancelReason,'Qofka kansalay':r.cancelledBy,'Waqtiga kansaladda':r.cancelledAt,'Faahfaahin':r.note}));
  csv(rows,'Report_Lacag_Qabasho_Cancellation.csv');
 }
