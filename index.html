@@ -1117,7 +1117,7 @@ function restoreBackup(e){
  reader.onerror=()=>alert('Faylka lama akhrin karin. Isku day in aad Backup-ka dib u soo dejiso.');
  reader.readAsText(f);
 }
-let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = false, swdCloudVersions = new Map(), swdCloudAppointmentKeys = new Set(), swdIsSuperAdmin = false, swdProfileName = '', swdPaymentRows = [];
+let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = false, swdCloudVersions = new Map(), swdCloudAppointmentKeys = new Set(), swdCloudAppointmentIds = new Map(), swdIsSuperAdmin = false, swdProfileName = '', swdPaymentRows = [];
 function swdAppointmentKey(a){return String(a.id||JSON.stringify([a.sqn,a.date,a.time,a.name,a.note,a.status]));}
 function drawAll(){drawHome();drawCustomers();drawBilled();drawUnbilled();drawAppointments();drawReports();}
 document.getElementById('search').addEventListener('input',drawCustomers);document.getElementById('zone').addEventListener('change',drawCustomers);document.getElementById('status').addEventListener('change',drawCustomers);document.getElementById('unbilledSearch').addEventListener('input',drawUnbilled);document.getElementById('billedSearch').addEventListener('input',drawBilled);document.getElementById('apptSearch').addEventListener('input',drawAppointments);
@@ -1198,7 +1198,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    swdHydrating=true;
    return Promise.all([
      swdSupabase.from('swd_customers').select('owner_id,sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id),
-     swdSupabase.from('swd_appointments').select('owner_id,appointment_data').eq('owner_id',swdUser.id),
+     swdSupabase.from('swd_appointments').select('id,owner_id,appointment_data').eq('owner_id',swdUser.id),
      swdSupabase.from('swd_payments').select('*').order('payment_date',{ascending:false})
    ]).then(async ([cr,ar,pr])=>{
      if(cr.error) throw cr.error; if(ar.error) throw ar.error; if(pr.error) throw pr.error;
@@ -1218,6 +1218,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
        ? [...DATA.customers.map(base=>mergeFreshCustomer(base,cloudMap.get(String(base.SQN)))),...cloudRows.filter(c=>!DATA.customers.some(base=>String(base.SQN)===String(c.SQN)))]
        : cloudRows;
      appointments=ownedAppointmentRows.map(r=>r.appointment_data).filter(Boolean);
+     swdCloudAppointmentIds=new Map(ownedAppointmentRows.filter(r=>r.appointment_data).map(r=>[swdAppointmentKey(r.appointment_data),r.id]));
      swdCloudAppointmentKeys=new Set(appointments.map(swdAppointmentKey));
      customers.sort((a,b)=>String(a.zone||'').localeCompare(String(b.zone||''),undefined,{numeric:true})||numericSort(a,b));
      const migratedCount=migrateOutstandingBillsTo170();
@@ -1255,12 +1256,20 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
          if(error)throw error;
        }
        rows.forEach(r=>swdCloudVersions.set(r.sqn,saveStamp));
-       const newAppointments=appointments.filter(a=>!swdCloudAppointmentKeys.has(swdAppointmentKey(a)));
+       const localAppointmentKeys=new Set(appointments.map(swdAppointmentKey));
+       const removedAppointmentIds=[...swdCloudAppointmentIds.entries()].filter(([key])=>!localAppointmentKeys.has(key)).map(([,id])=>id);
+       for(let i=0;i<removedAppointmentIds.length;i+=100){
+         const batch=removedAppointmentIds.slice(i,i+100);
+         const {error}=await swdSupabase.from('swd_appointments').delete().eq('owner_id',swdUser.id).in('id',batch);
+         if(error)throw error;
+         batch.forEach(id=>{for(const [key,value] of swdCloudAppointmentIds.entries())if(value===id){swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);}});
+       }
+       const newAppointments=appointments.filter(a=>!swdCloudAppointmentIds.has(swdAppointmentKey(a)));
        const apptRows=newAppointments.map(a=>({owner_id:swdUser.id,appointment_data:a,updated_at:new Date().toISOString()}));
        if(apptRows.length){
-         const {error}=await swdSupabase.from('swd_appointments').insert(apptRows);
+         const {data,error}=await swdSupabase.from('swd_appointments').insert(apptRows).select('id,appointment_data');
          if(error)throw error;
-         newAppointments.forEach(a=>swdCloudAppointmentKeys.add(swdAppointmentKey(a)));
+         (data||[]).forEach(r=>{const key=swdAppointmentKey(r.appointment_data);swdCloudAppointmentIds.set(key,r.id);swdCloudAppointmentKeys.add(key);});
        }
        console.info('SWD cloud sync complete');
      }catch(e){console.error('SWD cloud sync failed:',e);setMsg('Cloud sync cilad: '+(e.message||e));}
