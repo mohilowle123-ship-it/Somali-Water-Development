@@ -1267,8 +1267,11 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    if(swdAppointmentChannel){swdSupabase.removeChannel(swdAppointmentChannel);swdAppointmentChannel=null;}
    const ownerId=String(swdUser.id);
    swdAppointmentChannel=swdSupabase.channel('swd-appointments-'+ownerId)
-     .on('postgres_changes',{event:'*',schema:'public',table:'swd_appointments',filter:'owner_id=eq.'+ownerId},payload=>{
+     .on('postgres_changes',{event:'*',schema:'public',table:'swd_appointments'},payload=>{
        if(swdHydrating)return;
+       // DELETE events expose only the primary key, so Postgres Changes cannot
+       // apply an owner_id filter to them. RLS SELECT policy limits visible rows.
+       if(payload.eventType!=='DELETE'&&String((payload.new&&payload.new.owner_id)||'')!==ownerId)return;
        if(payload.eventType==='DELETE'){
          const cloudId=String(payload.old&&payload.old.id||'');
          let removedKey=null;
