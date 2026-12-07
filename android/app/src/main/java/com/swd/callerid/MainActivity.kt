@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                         return true
                     }
                     val body = uri.getQueryParameter("body") ?: ""
-                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
                     if (body.isNotBlank()) smsIntent.putExtra("sms_body", body)
                     startActivity(smsIntent)
                     return true
