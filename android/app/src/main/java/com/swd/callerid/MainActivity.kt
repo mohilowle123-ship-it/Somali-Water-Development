@@ -47,9 +47,23 @@ class MainActivity : Activity() {
                 settings.databaseEnabled = true
                 settings.loadsImagesAutomatically = true
                 settings.javaScriptCanOpenWindowsAutomatically = true
+                // Use the phone's actual screen width so the responsive mobile layout is used.
+                settings.useWideViewPort = false
+                settings.loadWithOverviewMode = false
+                settings.textZoom = 110
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                isVerticalScrollBarEnabled = true
+                isHorizontalScrollBarEnabled = false
                 webViewClient = WebViewClient()
             }
-            setContentView(w); w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
+            w.layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setContentView(w)
+            w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
         }})
         button.setOnClickListener {
             val e=email.text.toString().trim(); val p=password.text.toString()
