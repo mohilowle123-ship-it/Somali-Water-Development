@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
 
     private fun showSetup() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24); setBackgroundColor(Color.WHITE) }
-        root.addView(TextView(this).apply { text = "SWD Caller ID"; textSize = 25f; setTextColor(Color.rgb(16,36,58)) })
+        root.addView(TextView(this).apply { text = "SOM WATER APP"; textSize = 25f; setTextColor(Color.rgb(16,36,58)) })
         root.addView(TextView(this).apply { text = "Ku xir koontada SWD si xogta macmiilka loogu muujiyo marka uu ku soo waco."; textSize = 15f; setPadding(0,12,0,18) })
         val email = EditText(this).apply { hint = "Email-ka SWD"; inputType = 33; setText(prefs.getString("email", "")) }
         val password = EditText(this).apply { hint = "Password-ka SWD"; inputType = 129 }
@@ -59,7 +60,7 @@ class MainActivity : Activity() {
         val status = TextView(this).apply { text = "Geli email/password-ka SWD. Kadib oggolow Caller ID iyo Contacts."; setPadding(0,14,0,14) }
         root.addView(email); root.addView(password); root.addView(button); root.addView(status)
         root.addView(Button(this).apply {
-            text = "Fur SWD Water Collector"
+            text = "Fur SOM WATER APP"
             setOnClickListener { openWaterCollector() }
         })
         button.setOnClickListener {
@@ -89,7 +90,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         root.addView(TextView(this).apply {
-            text = "SWD Caller ID"
+            text = "SOM WATER APP"
             textSize = 25f
             setTextColor(Color.rgb(16,36,58))
         })
@@ -117,7 +118,7 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
-            text = "Fur SWD Water Collector"
+            text = "Fur SOM WATER APP"
             setOnClickListener { openWaterCollector() }
         })
         setContentView(ScrollView(this).apply { addView(root) })
@@ -139,6 +140,7 @@ class MainActivity : Activity() {
             settings.displayZoomControls = false
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
+            addJavascriptInterface(SwdAndroidBridge(), "SWDAndroid")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
@@ -150,10 +152,64 @@ class MainActivity : Activity() {
                     if (url.isNullOrBlank()) return false
                     return openContactAction(Uri.parse(url))
                 }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.evaluateJavascript("""
+                        (function(){
+                          if(window.__swdSmsBridgeInstalled)return;
+                          window.__swdSmsBridgeInstalled=true;
+                          document.addEventListener('click',function(event){
+                            var link=event.target && event.target.closest ? event.target.closest('a.sms,a[href^="sms:"],a[href^="smsto:"]') : null;
+                            if(!link)return;
+                            event.preventDefault();event.stopPropagation();
+                            var href=link.getAttribute('href')||'';
+                            var raw=href.substring(href.indexOf(':')+1);
+                            var parts=raw.split('?');
+                            var number=(parts[0]||'').split(';')[0];
+                            var body=parts.length>1 ? (new URLSearchParams(parts.slice(1).join('?')).get('body')||'') : '';
+                            if(window.SWDAndroid && window.SWDAndroid.sendSms) window.SWDAndroid.sendSms(decodeURIComponent(number),body);
+                          },true);
+                        })();
+                    """.trimIndent(), null)
+                }
             }
         }
         setContentView(w)
-        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261207-contact-sync")
+        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261207-som-water-app-fix2")
+    }
+
+    private inner class SwdAndroidBridge {
+        @JavascriptInterface
+        fun sendSms(number: String, body: String) {
+            runOnUiThread { openSmsComposer(number, body) }
+        }
+    }
+
+    private fun openSmsComposer(number: String, body: String) {
+        val cleanNumber = number.trim()
+        if (cleanNumber.isBlank()) {
+            Toast.makeText(this, "Lambarka macmiilka lama hayo.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val smsUri = Uri.fromParts("smsto", cleanNumber, null).buildUpon()
+            .appendQueryParameter("body", body).build()
+        val intent = Intent(Intent.ACTION_SENDTO, smsUri).apply {
+            if (body.isNotBlank()) putExtra("sms_body", body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            val fallback = Intent(Intent.ACTION_VIEW).setDataAndType(smsUri, "vnd.android-dir/mms-sms")
+            try {
+                startActivity(fallback)
+            } catch (fallbackError: Exception) {
+                Toast.makeText(this, "SMS lama furi karin. Dooro Messages app oo u deji SMS-ka caadiga ah.", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "SMS lama furi karin: ${e.message ?: "hubi app-ka Messages"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun launchExternal(intent: Intent, message: String): Boolean {
