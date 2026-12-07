@@ -1135,6 +1135,8 @@ function restoreBackup(e){
  reader.readAsText(f);
 }
 let swdSupabase = null, swdUser = null, swdCloudTimer = null, swdHydrating = false, swdCloudVersions = new Map(), swdCloudAppointmentKeys = new Set(), swdCloudAppointmentIds = new Map(), swdIsSuperAdmin = false, swdProfileName = '', swdPaymentRows = []; let swdAppointmentChannel = null;
+let swdAppointmentQueue=Promise.resolve();
+function runAppointmentTask(task){const next=swdAppointmentQueue.then(task,task);swdAppointmentQueue=next.catch(()=>{});return next;}
 function swdAppointmentKey(a){return String(a.id||JSON.stringify([a.sqn,a.date,a.time,a.name,a.note,a.status]));}
 function drawAll(){drawHome();drawCustomers();drawBilled();drawUnbilled();drawAppointments();drawReports();}
 document.getElementById('search').addEventListener('input',drawCustomers);document.getElementById('zone').addEventListener('change',drawCustomers);document.getElementById('status').addEventListener('change',drawCustomers);document.getElementById('unbilledSearch').addEventListener('input',drawUnbilled);document.getElementById('billedSearch').addEventListener('input',drawBilled);document.getElementById('apptSearch').addEventListener('input',drawAppointments);
@@ -1318,34 +1320,51 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
      if((data||[]).length!==apptRows.length)throw new Error('Ballamaha cusub dhammaantood cloud-ka ma gaarin.');
    }
  }
- window.swdDeleteAppointmentFromCloud=async function(appointment){
-   if(!appointment||!swdUser||!swdSupabase)return true;
-   if(swdHydrating)throw new Error('Xogta wali way soo degaysaa. Sug dhowr ilbiriqsi oo mar kale isku day.');
-   if(swdCloudTimer){clearTimeout(swdCloudTimer);swdCloudTimer=null;}
-   const key=swdAppointmentKey(appointment);
-   let cloudId=swdCloudAppointmentIds.get(key);
-   if(!cloudId){
-     const {data:rows,error:readError}=await swdSupabase.from('swd_appointments').select('id,appointment_data').eq('owner_id',swdUser.id);
+ window.swdDeleteAppointmentFromCloud=function(appointment){
+   return runAppointmentTask(async()=>{
+     if(!appointment||!swdUser||!swdSupabase)throw new Error('Akoonka cloud-ka kuma xirna. Ballanta lama tirtirin.');
+     if(swdHydrating)throw new Error('Xogta wali way soo degaysaa. Sug dhowr ilbiriqsi oo mar kale isku day.');
+     if(swdCloudTimer){clearTimeout(swdCloudTimer);swdCloudTimer=null;}
+     const key=swdAppointmentKey(appointment);
+     let cloudId=swdCloudAppointmentIds.get(key);
+     // Always resolve the database row before claiming success. Older records may
+     // have been saved without a stable id inside appointment_data.
+     const {data:rows,error:readError}=await swdSupabase.from('swd_appointments')
+       .select('id,appointment_data').eq('owner_id',swdUser.id);
      if(readError)throw readError;
-     const match=(rows||[]).find(r=>{
-       if(!r.appointment_data)return false;
-       const rowAppointment={...r.appointment_data};
-       if(!rowAppointment.id)rowAppointment.id='cloud-'+r.id;
-       return swdAppointmentKey(rowAppointment)===key;
-     });
-     if(match)cloudId=match.id;
-   }
-   if(!cloudId)return true;
-   const {data,error}=await swdSupabase.from('swd_appointments').delete().eq('owner_id',swdUser.id).eq('id',cloudId).select('id');
-   if(error)throw error;
-   if(!data||!data.length){
-     const {data:remaining,error:verifyError}=await swdSupabase.from('swd_appointments').select('id').eq('owner_id',swdUser.id).eq('id',cloudId);
-     if(verifyError)throw verifyError;
-     if(remaining&&remaining.length)throw new Error('Kaydka online-ka weli wuu hayaa ballantan; tirtiriddu lama xaqiijin.');
-   }
-   swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);
-   console.info('SWD appointment cloud deletion confirmed:',cloudId);
-   return true;
+     if(!cloudId){
+       const same=(rows||[]).filter(r=>{
+         const a=r.appointment_data||{};
+         if(appointment.id&&a.id&&String(a.id)===String(appointment.id))return true;
+         return String(a.sqn||'')===String(appointment.sqn||'')
+           &&String(a.date||'')===String(appointment.date||'')
+           &&String(a.time||'')===String(appointment.time||'')
+           &&String(a.name||'')===String(appointment.name||'')
+           &&String(a.note||'')===String(appointment.note||'')
+           &&String(a.status||'Sugaya')===String(appointment.status||'Sugaya');
+       });
+       if(same.length>1)throw new Error('Waxaa jira ballamo isku mid ah. Lama tirtirin si aan mid khaldan loo saarin.');
+       if(same.length===1)cloudId=same[0].id;
+     }
+     if(!cloudId)throw new Error('Ballantan lagama helin kaydka online-ka. Xogta lama tirtirin; dib u cusboonaysii app-ka.');
+     const {data,error}=await swdSupabase.from('swd_appointments').delete()
+       .eq('owner_id',swdUser.id).eq('id',cloudId).select('id');
+     if(error)throw error;
+     let confirmed=!!(data&&data.some(r=>String(r.id)===String(cloudId)));
+     if(!confirmed){
+       const {data:remaining,error:verifyError}=await swdSupabase.from('swd_appointments')
+         .select('id').eq('owner_id',swdUser.id).eq('id',cloudId);
+       if(verifyError)throw verifyError;
+       confirmed=!(remaining||[]).some(r=>String(r.id)===String(cloudId));
+     }
+     if(!confirmed)throw new Error('Kaydka online-ka wali wuu hayaa ballantan. Tirtiriddu ma dhicin.');
+     swdCloudAppointmentIds.delete(key);swdCloudAppointmentKeys.delete(key);
+     for(const [mappedKey,mappedId] of swdCloudAppointmentIds.entries()){
+       if(String(mappedId)===String(cloudId)){swdCloudAppointmentIds.delete(mappedKey);swdCloudAppointmentKeys.delete(mappedKey);}
+     }
+     console.info('SWD appointment cloud deletion confirmed:',cloudId);
+     return true;
+   });
  };
  function scheduleCloudSave(){
    if(!swdUser||swdHydrating)return;
@@ -1353,7 +1372,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    swdCloudTimer=setTimeout(async()=>{
      // Appointment synchronization is independent of customer sync. A customer
      // version conflict must never block appointment deletion on Android.
-     try{await syncAppointmentsToCloud();}
+     try{await runAppointmentTask(syncAppointmentsToCloud);}
      catch(e){console.error('SWD appointment sync failed:',e);setMsg('Ballan sync cilad: '+(e.message||e));}
      try{
        const {data:remoteRows,error:remoteError}=await swdSupabase.from('swd_customers').select('sqn,updated_at').eq('owner_id',swdUser.id);
