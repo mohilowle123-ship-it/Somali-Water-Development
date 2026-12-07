@@ -10,6 +10,8 @@ import android.webkit.WebViewClient
 import android.widget.*
 import android.graphics.Color
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -136,10 +138,60 @@ class MainActivity : Activity() {
             settings.displayZoomControls = false
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    return openContactAction(uri)
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    if (url.isNullOrBlank()) return false
+                    return openContactAction(Uri.parse(url))
+                }
+            }
         }
         setContentView(w)
         w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/")
+    }
+
+    private fun openContactAction(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        try {
+            when (scheme) {
+                "tel" -> {
+                    startActivity(Intent(Intent.ACTION_DIAL, uri))
+                    return true
+                }
+                "sms", "smsto", "mms", "mmsto" -> {
+                    val number = uri.schemeSpecificPart.substringBefore('?').substringBefore(';')
+                    if (number.isBlank()) {
+                        Toast.makeText(this, "Lambarka macmiilka lama hayo.", Toast.LENGTH_LONG).show()
+                        return true
+                    }
+                    val body = uri.getQueryParameter("body") ?: ""
+                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+                    if (body.isNotBlank()) smsIntent.putExtra("sms_body", body)
+                    startActivity(smsIntent)
+                    return true
+                }
+                "https" -> {
+                    val host = uri.host?.lowercase() ?: ""
+                    if (host == "wa.me" || host == "www.wa.me" || host == "api.whatsapp.com") {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        return true
+                    }
+                }
+                "whatsapp" -> {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    return true
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Furitaanka adeegga wuu fashilmay: ${e.message ?: "hubi app-ka telefoonka/SMS/WhatsApp"}", Toast.LENGTH_LONG).show()
+            return true
+        }
+        return false
     }
 
     private fun requestScreeningRole() {
