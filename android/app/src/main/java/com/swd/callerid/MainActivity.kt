@@ -184,6 +184,49 @@ class MainActivity : Activity() {
         fun sendSms(number: String, body: String) {
             runOnUiThread { openSmsComposer(number, body) }
         }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun scheduleAppointmentReminder(id: String, atMillis: Long, title: String, body: String) {
+            if (atMillis <= System.currentTimeMillis()) return
+            val alarm = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            val intent = Intent(this@MainActivity, AppointmentReminderReceiver::class.java).apply {
+                action = "com.swd.callerid.APPOINTMENT_REMINDER"
+                putExtra("reminder_id", id)
+                putExtra("reminder_title", title)
+                putExtra("reminder_body", body)
+            }
+            val pending = android.app.PendingIntent.getBroadcast(
+                this@MainActivity, id.hashCode(), intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            alarm.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, atMillis, pending)
+        }
+
+        @JavascriptInterface
+        fun cancelAppointmentReminder(id: String) {
+            val alarm = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            val intent = Intent(this@MainActivity, AppointmentReminderReceiver::class.java).apply {
+                action = "com.swd.callerid.APPOINTMENT_REMINDER"
+            }
+            val pending = android.app.PendingIntent.getBroadcast(
+                this@MainActivity, id.hashCode(), intent,
+                android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pending != null) {
+                alarm.cancel(pending)
+                pending.cancel()
+            }
+        }
     }
 
     private fun openSmsComposer(number: String, body: String) {
