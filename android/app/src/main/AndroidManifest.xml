@@ -9,5 +9,6 @@
         <service android:name=".IncomingCallService" android:permission="android.permission.BIND_SCREENING_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
         </service>
+        <receiver android:name=".AppointmentReminderReceiver" android:enabled="true" android:exported="false"/>
     </application>
 </manifest>
