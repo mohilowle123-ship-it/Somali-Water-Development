@@ -1684,8 +1684,7 @@ passBtn.onclick=()=>{
    return false;
  };
  const isAndroidWebView=(new URLSearchParams(window.location.search).get('swd_android')==='1') || (typeof window.SWDAndroid!=='undefined');
- // The native Android token is never passed into this client; keep a separate, persistent WebView session.
- const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,storageKey:'swd-web-auth-v1',detectSessionInUrl:false}});}catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
+ const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:!isAndroidWebView,detectSessionInUrl:false}});}catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
 // ===== END SWD ONLINE INTEGRATION =====
 
