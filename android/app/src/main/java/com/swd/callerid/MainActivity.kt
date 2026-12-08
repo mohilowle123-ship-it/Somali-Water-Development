@@ -172,6 +172,17 @@ class MainActivity : Activity() {
                           },true);
                         })();
                     """.trimIndent(), null)
+                    val pageHost = url?.let { Uri.parse(it).host }
+                    if (pageHost == "mohilowle123-ship-it.github.io") {
+                        val access = prefs.getString("access_token", "") ?: ""
+                        val refresh = prefs.getString("refresh_token", "") ?: ""
+                        if (access.isNotBlank() && refresh.isNotBlank()) {
+                            view?.evaluateJavascript(
+                                "if(window.__swdAcceptNativeSession){window.__swdAcceptNativeSession(${JSONObject.quote(access)},${JSONObject.quote(refresh)});}",
+                                null
+                            )
+                        }
+                    }
                 }
             }
         }
