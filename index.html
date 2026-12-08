@@ -1476,17 +1476,18 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  window.swdAdminFixCustomer=async function(encoded){const sqn=decodeURIComponent(encoded),r=(swdAdminData?.customers||[]).find(x=>String(x.sqn)===sqn);if(!r)return;const c={...(r.customer_data||{})};for(const [k,label] of [['ah','Akhris AH'],['ad','Akhris AD'],['billed','Lacagta dalaca'],['paid','Lacagta la bixiyey'],['balance','Haraaga']]){const v=prompt(label+' (SQN '+sqn+')',c[k]??'');if(v===null)return;if(v.trim()!==''&&!Number.isFinite(Number(v))){alert('Geli tiro sax ah.');return;}c[k]=v.trim()===''?'':Number(v);}const name=prompt('Magaca macmiilka',c.name||'');if(name===null)return;c.name=name;try{const d=await swdAdminCall({action:'admin_update_customer',owner_id:document.getElementById('swdAdminUserSelect').value,sqn,zone:r.zone||c.zone||'',customer_data:c});alert(d.message||'Xogta waa la saxay.');await window.swdAdminLoadSelected();}catch(e){alert('Sixiddu ma dhicin: '+e.message);}};
  window.swdAdminFixPayment=async function(id){const p=(swdAdminData?.payments||[]).find(x=>String(x.id)===String(id));if(!p||p.cancelled)return;const v=prompt('Lacagta saxda ah ($)',p.amount);if(v===null)return;if(!(Number(v)>0)){alert('Lacag sax ah geli.');return;}const date=prompt('Taariikhda (YYYY-MM-DD)',p.payment_date);if(date===null)return;try{const d=await swdAdminCall({action:'admin_update_payment',owner_id:document.getElementById('swdAdminUserSelect').value,payment_id:id,amount:Number(v),payment_date:date,method:p.method||'Cash',zone:p.zone||'',note:p.note||''});alert(d.message||'Lacagta waa la saxay.');await window.swdAdminLoadSelected();}catch(e){alert('Sixiddu ma dhicin: '+e.message);}};
 
- async function login(){
+ async function login(sessionOverride){
    const loginName=document.getElementById('swdEmail').value.trim().toLowerCase();
    const email=loginName.includes('@')?loginName:(loginName+'@swd-login.invalid');
    const password=document.getElementById('swdPassword').value;
-   if(!loginName||!password){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');return;}
+   if(!sessionOverride&&(!loginName||!password)){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');return;}
    if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');return;}
    const btn=document.getElementById('swdLogin');btn.disabled=true;btn.textContent='WAA LA GELAYAA...';setMsg('');
    try{
-     const result=await swdSupabase.auth.signInWithPassword({email,password});
+     const result=sessionOverride?await swdSupabase.auth.setSession(sessionOverride):await swdSupabase.auth.signInWithPassword({email,password});
      if(result.error)throw result.error;
      const data=result.data;
+     if(sessionOverride)window.__swdNativeSessionAccepted=true;
      swdUser=data.user;
      const {data:profile,error:pe}=await swdSupabase.from('swd_profiles').select('role,active,display_name').eq('user_id',swdUser.id).single();
      if(pe)throw pe;
@@ -1653,10 +1654,9 @@ passBtn.onclick=()=>{
  document.getElementById('swdLogin').addEventListener('click',login);
  document.getElementById('swdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
  try{setupZones();refreshZoneControls();drawAll();}catch(initError){console.error('SWD initial screen setup failed after login handler installation:',initError);}
- // Gelitaanka Android/session hore ma dhaafi karo foomka username/password.
- window.__swdNativeSessionPending=null;
- window.__swdAcceptNativeSession=function(){setMsg('Fadlan gacanta ku geli username-ka iyo password-ka, kadib riix GAL APP-KA.');};
- const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});}catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
+ window.__swdNativeSessionPending=null;window.__swdNativeLoginStarted=false;window.__swdNativeSessionAccepted=false;
+ window.__swdAcceptNativeSession=function(access,refresh){if(!access||!refresh||window.__swdNativeSessionAccepted)return;window.__swdNativeSessionPending={access_token:access,refresh_token:refresh};if(swdSupabase&&!window.__swdNativeLoginStarted){window.__swdNativeLoginStarted=true;login(window.__swdNativeSessionPending).then(()=>{window.__swdNativeLoginStarted=false;}).catch(e=>{window.__swdNativeLoginStarted=false;setMsg('Android session lama xaqiijin: '+(e.message||e));});}};
+ const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});if(window.__swdNativeSessionPending&&!window.__swdNativeSessionAccepted)window.__swdAcceptNativeSession(window.__swdNativeSessionPending.access_token,window.__swdNativeSessionPending.refresh_token);}catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
 // ===== END SWD ONLINE INTEGRATION =====
 
