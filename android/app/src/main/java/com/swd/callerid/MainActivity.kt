@@ -1,6 +1,8 @@
 package com.swd.callerid
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.provider.Settings
 import android.app.role.RoleManager
 import android.os.Bundle
 import android.Manifest
@@ -63,6 +65,7 @@ class MainActivity : Activity() {
             }
         } else showSetup()
         requestScreeningRole()
+        requestFullScreenCallerPermission()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -73,7 +76,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24); setBackgroundColor(Color.WHITE) }
         root.addView(TextView(this).apply { text = "SOM WATER APP"; textSize = 25f; setTextColor(Color.rgb(16,36,58)) })
         root.addView(TextView(this).apply { text = "Ku xir koontada SWD si xogta macmiilka loogu muujiyo marka uu ku soo waco."; textSize = 15f; setPadding(0,12,0,18) })
-        val email = EditText(this).apply { hint = "Email-ka SWD"; inputType = 33; setText(prefs.getString("email", "")) }
+        val email = EditText(this).apply { hint = "Username ama email-ka SWD"; inputType = 33; setText(prefs.getString("email", "")) }
         val password = EditText(this).apply { hint = "Password-ka SWD"; inputType = 129 }
         val button = Button(this).apply { text = "Xaqiiji oo soo deji macaamiisha" }
         val status = TextView(this).apply { text = "Geli email/password-ka SWD. Kadib oggolow Caller ID iyo Contacts."; setPadding(0,14,0,14) }
@@ -395,8 +398,23 @@ class MainActivity : Activity() {
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 41)
     }
 
+    private fun requestFullScreenCallerPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (manager.canUseFullScreenIntent()) return
+        AlertDialog.Builder(this)
+            .setTitle("Oggolow shaashadda Caller ID")
+            .setMessage("Si magaca macmiilka iyo lacagtiisu uga soo muuqdaan shaashadda marka uu ku soo waco, oggolow full-screen caller notification.")
+            .setNegativeButton("Hadda ma aha", null)
+            .setPositiveButton("Fur Settings") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
+                catch (_: Exception) { Toast.makeText(this, "Ka fur App info > Notifications > Full-screen notifications.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+
     private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
-        val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password).toString(), null)
+        val loginEmail = if (email.contains("@")) email.trim() else email.trim().lowercase() + "@swd-login.invalid"
+        val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",loginEmail).put("password",password).toString(), null)
         val token = auth.getString("access_token")
         prefs.edit()
             .putString("access_token", token)
