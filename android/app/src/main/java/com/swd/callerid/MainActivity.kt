@@ -7,6 +7,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
 import android.webkit.JavascriptInterface
 import android.widget.*
 import android.graphics.Color
@@ -20,6 +22,23 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    private var excelFileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 7301
+
+    @Deprecated("Deprecated in Android API; required for WebView file chooser result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequestCode) {
+            val callback = excelFileChooserCallback
+            excelFileChooserCallback = null
+            val result = if (resultCode == RESULT_OK) {
+                val uri = data?.data
+                if (uri != null) arrayOf(uri) else null
+            } else null
+            callback?.onReceiveValue(result)
+        }
+    }
+
     private val supabaseUrl = "https://talceoqilveayzmltprn.supabase.co"
     private val publishableKey = "sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH"
     private val prefs by lazy { getSharedPreferences("swd", Context.MODE_PRIVATE) }
@@ -141,6 +160,31 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             addJavascriptInterface(SwdAndroidBridge(), "SWDAndroid")
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    // Complete any previous request before opening another picker.
+                    excelFileChooserCallback?.onReceiveValue(null)
+                    excelFileChooserCallback = filePathCallback
+                    return try {
+                        val chooserIntent = fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                        startActivityForResult(chooserIntent, fileChooserRequestCode)
+                        true
+                    } catch (e: Exception) {
+                        excelFileChooserCallback?.onReceiveValue(null)
+                        excelFileChooserCallback = null
+                        Toast.makeText(this@MainActivity, "Furaha Excel/file-ka lama heli karin: ${e.message ?: "isku day mar kale"}", Toast.LENGTH_LONG).show()
+                        false
+                    }
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
