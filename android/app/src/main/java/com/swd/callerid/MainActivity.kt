@@ -147,6 +147,20 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "Ka bax / Beddel koonto"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Beddel koontada")
+                    .setMessage("Waxaan tirtirayaa gelitaanka kaydsan oo keliya. Xogta macaamiisha iyo lacag-bixinta telefoonka way sii jiraysaa.")
+                    .setNegativeButton("Jooji", null)
+                    .setPositiveButton("Ka bax") { _, _ ->
+                        prefs.edit().remove("access_token").remove("refresh_token").apply()
+                        showSetup()
+                    }
+                    .show()
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Fur SOM WATER APP"
             setOnClickListener { openWaterCollector() }
         })
