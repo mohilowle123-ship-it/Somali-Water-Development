@@ -230,11 +230,8 @@ class MainActivity : Activity() {
                     if (pageHost == "mohilowle123-ship-it.github.io") {
                         val access = prefs.getString("access_token", "") ?: ""
                         val refresh = prefs.getString("refresh_token", "") ?: ""
-                        if (access.isNotBlank() && refresh.isNotBlank()) {
-                            view?.evaluateJavascript(
-                                "if(window.__swdAcceptNativeSession){window.__swdAcceptNativeSession(${JSONObject.quote(access)},${JSONObject.quote(refresh)});}",
-                                null
-                            )
+                        if (access.isNotBlank() && refresh.isNotBlank() && view != null) {
+                            deliverNativeSession(view, access, refresh, 0)
                         }
                     }
                 }
@@ -242,6 +239,25 @@ class MainActivity : Activity() {
         }
         setContentView(w)
         w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261208-android-session-95de506")
+    }
+
+    // Retry until the asynchronously loaded web app exposes its session bridge.
+    private fun deliverNativeSession(view: WebView, access: String, refresh: String, attempt: Int) {
+        if (attempt >= 40 || view.url?.let { Uri.parse(it).host } != "mohilowle123-ship-it.github.io") return
+        val js = """
+            (function(){
+              if (typeof window.__swdAcceptNativeSession !== 'function') return 'WAIT';
+              window.__swdAcceptNativeSession(${'${JSONObject.quote(access)}'}, ${'${JSONObject.quote(refresh)}'});
+              return 'SENT';
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js) { result ->
+            if (result == "\"WAIT\"") {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (!isFinishing && !isDestroyed) deliverNativeSession(view, access, refresh, attempt + 1)
+                }, 300)
+            }
+        }
     }
 
     private inner class SwdAndroidBridge {
