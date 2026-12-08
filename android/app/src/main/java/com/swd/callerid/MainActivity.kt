@@ -75,7 +75,7 @@ class MainActivity : Activity() {
                     if(result.isSuccess) {
                         prefs.edit().putString("email",e).apply()
                         val counts = result.getOrThrow()
-                        showHome("Waa hagaag. ${counts.first} macmiil iyo ${counts.second} lacag-bixin ayaa la kaydiyey.")
+                        openWaterCollector()
                     }
                 }
             }
