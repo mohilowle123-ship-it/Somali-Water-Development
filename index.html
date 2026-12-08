@@ -1469,7 +1469,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  }
 
  let swdAdminUsersCache=[],swdAdminData=null;
- function swdAdminEsc(v){return String(v==null?'':v).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}
+ function swdAdminEsc(v){return String(v==null?'':v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll(String.fromCharCode(34),'&quot;').replaceAll(String.fromCharCode(39),'&#39;');}
  function swdAdminMsg(t,ok){const e=document.getElementById('swdAdminAuditStatus');e.style.display='block';e.style.color=ok?'#087f5b':'#a11';e.textContent=t;}
  async function swdAdminCall(body){const r=await swdSupabase.functions.invoke('clever-processor',{body});if(r.error)throw r.error;if(!r.data||!r.data.ok)throw new Error(r.data&&r.data.error||'Codsiga wuu fashilmay');return r.data;}
  window.swdAdminLoadUsers=async function(){if(!swdIsSuperAdmin){alert('Kaliya Admin ayaa geli kara.');return;}swdAdminMsg('Userada ayaa la soo rarayaa...',true);try{const d=await swdAdminCall({action:'admin_list_users'});swdAdminUsersCache=(d.users||[]).filter(x=>x.role==='user');document.getElementById('swdAdminUserSelect').innerHTML='<option value="">-- Dooro user --</option>'+swdAdminUsersCache.map(x=>'<option value="'+x.user_id+'">'+String(x.display_name||'User').replace(/[<>&"]/g,'')+' ('+String(x.username||'').replace(/[<>&"]/g,'')+')</option>').join('');swdAdminMsg('Waxaa la helay '+swdAdminUsersCache.length+' user.',true);}catch(e){swdAdminMsg('Liiska userada: '+e.message,false);}};
