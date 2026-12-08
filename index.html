@@ -1268,12 +1268,22 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  if(!gate) throw new Error('Login form-ka lama helin. Dib u cusboonaysii bogga.');
  gate.style.display='flex';
  const setMsg=t=>document.getElementById('swdMsg').textContent=t||'';
+ async function swdReadAllRows(makeQuery){
+   const rows=[];
+   for(let offset=0;offset<50000;offset+=1000){
+     const {data,error}=await makeQuery().range(offset,offset+999);
+     if(error)throw error;
+     rows.push(...(data||[]));
+     if(!data||data.length<1000)return {data:rows,error:null};
+   }
+   throw new Error('Xogtu waxay dhaaftay 50,000 diiwaan. La xiriir maamulka farsamada.');
+ }
  function loadCloud(){
    swdHydrating=true;
    return Promise.all([
-     swdSupabase.from('swd_customers').select('owner_id,sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id),
-     swdSupabase.from('swd_appointments').select('id,owner_id,appointment_data').eq('owner_id',swdUser.id),
-     (swdIsSuperAdmin?swdSupabase.from('swd_payments').select('*').order('payment_date',{ascending:false}):swdSupabase.from('swd_payments').select('*').eq('collector_user_id',swdUser.id).order('payment_date',{ascending:false}))
+     swdReadAllRows(()=>swdSupabase.from('swd_customers').select('owner_id,sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id).order('sqn',{ascending:true})),
+     swdReadAllRows(()=>swdSupabase.from('swd_appointments').select('id,owner_id,appointment_data').eq('owner_id',swdUser.id).order('created_at',{ascending:true})),
+     swdReadAllRows(()=>swdIsSuperAdmin?swdSupabase.from('swd_payments').select('*').order('payment_date',{ascending:false}).order('created_at',{ascending:false}):swdSupabase.from('swd_payments').select('*').eq('collector_user_id',swdUser.id).order('payment_date',{ascending:false}).order('created_at',{ascending:false}))
    ]).then(async ([cr,ar,pr])=>{
      if(cr.error) throw cr.error; if(ar.error) throw ar.error; if(pr.error) throw pr.error;
      swdPaymentRows=(pr.data||[]).filter(p=>swdIsSuperAdmin||String(p.collector_user_id||'')===String(swdUser.id));
