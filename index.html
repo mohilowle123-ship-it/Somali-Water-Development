@@ -1273,7 +1273,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    return Promise.all([
      swdSupabase.from('swd_customers').select('owner_id,sqn,zone,customer_data,updated_at').eq('owner_id',swdUser.id),
      swdSupabase.from('swd_appointments').select('id,owner_id,appointment_data').eq('owner_id',swdUser.id),
-     swdSupabase.from('swd_payments').select('*').order('payment_date',{ascending:false})
+     (swdIsSuperAdmin?swdSupabase.from('swd_payments').select('*').order('payment_date',{ascending:false}):swdSupabase.from('swd_payments').select('*').eq('collector_user_id',swdUser.id).order('payment_date',{ascending:false}))
    ]).then(async ([cr,ar,pr])=>{
      if(cr.error) throw cr.error; if(ar.error) throw ar.error; if(pr.error) throw pr.error;
      swdPaymentRows=(pr.data||[]).filter(p=>swdIsSuperAdmin||String(p.collector_user_id||'')===String(swdUser.id));
