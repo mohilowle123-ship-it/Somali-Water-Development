@@ -65,11 +65,18 @@ class MainActivity : Activity() {
             }
         } else showSetup()
         requestScreeningRole()
-        requestFullScreenCallerPermission()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= 34 && !prefs.getBoolean("caller_permission_prompted", false)) {
+            prefs.edit().putBoolean("caller_permission_prompted", true).apply()
+            window.decorView.post { requestFullScreenCallerPermission() }
+        }
     }
 
     private fun showSetup() {
