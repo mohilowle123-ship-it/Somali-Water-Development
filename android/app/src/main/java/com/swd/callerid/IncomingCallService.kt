@@ -54,11 +54,22 @@ class IncomingCallService : CallScreeningService() {
             text = "Tel: $number • SQN: $sqns • Diiwaanno badan ayaa lambarkan wadaaga; hubi Zone-ka."
         }
 
+        val detailIntent = android.content.Intent(this, IncomingCallActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("caller_title", title)
+            putExtra("caller_details", text)
+        }
+        val fullScreen = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         notification.setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setPriority(Notification.PRIORITY_MAX)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(fullScreen)
+            .setFullScreenIntent(fullScreen, true)
             .setAutoCancel(true)
         manager.notify(number.hashCode(), notification.build())
     }
