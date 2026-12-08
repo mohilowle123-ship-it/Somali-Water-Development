@@ -24,6 +24,11 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    // Supabase refresh tokens rotate after each successful refresh.
+    // Serialize sign-in and refresh so concurrent requests cannot reuse an old token.
+    private companion object {
+        val authSessionLock = Any()
+    }
     private var excelFileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7301
 
@@ -450,29 +455,37 @@ class MainActivity : Activity() {
     }
 
     private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
-        val loginEmail = if (email.contains("@")) email.trim() else email.trim().lowercase() + "@swd-login.invalid"
-        val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",loginEmail).put("password",password).toString(), null)
-        val token = auth.getString("access_token")
-        prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", auth.getString("refresh_token"))
-            .apply()
+        val token = synchronized(authSessionLock) {
+            val loginEmail = if (email.contains("@")) email.trim() else email.trim().lowercase() + "@swd-login.invalid"
+            val auth = requestObject("$supabaseUrl/auth/v1/token?grant_type=password", JSONObject().put("email",loginEmail).put("password",password).toString(), null)
+            val accessToken = auth.getString("access_token")
+            prefs.edit()
+                .putString("access_token", accessToken)
+                .putString("refresh_token", auth.getString("refresh_token"))
+                .apply()
+            accessToken
+        }
         return syncData(token)
     }
 
     private fun refreshAndSync(): Pair<Int, Int> {
-        val oldRefreshToken = prefs.getString("refresh_token", null)
-            ?: throw IllegalStateException("Session ma jirto. Fadlan mar keliya dib u xaqiiji.")
-        val auth = requestObject(
-            "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
-            JSONObject().put("refresh_token", oldRefreshToken).toString(),
-            null
-        )
-        val token = auth.getString("access_token")
-        prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", auth.getString("refresh_token"))
-            .apply()
+        val token = synchronized(authSessionLock) {
+            // Read the latest refresh token after acquiring the lock because
+            // another request may already have rotated and saved it.
+            val oldRefreshToken = prefs.getString("refresh_token", null)
+                ?: throw IllegalStateException("Session ma jirto. Fadlan mar keliya dib u xaqiiji.")
+            val auth = requestObject(
+                "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", oldRefreshToken).toString(),
+                null
+            )
+            val accessToken = auth.getString("access_token")
+            prefs.edit()
+                .putString("access_token", accessToken)
+                .putString("refresh_token", auth.getString("refresh_token"))
+                .apply()
+            accessToken
+        }
         return syncData(token)
     }
 
