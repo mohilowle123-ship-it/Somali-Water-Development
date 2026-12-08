@@ -450,14 +450,26 @@ class MainActivity : Activity() {
         // owner_id is required to distinguish the same SQN belonging to different collectors.
         // Active superadmins receive all customer rows through the dedicated SELECT RLS policy;
         // regular collectors continue to receive only their own rows.
-        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,customer_data&limit=10000", token)
-        val payments = requestArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled&cancelled=eq.false&limit=10000", token)
+        val rows = requestAllArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,customer_data&order=sqn.asc", token)
+        val payments = requestAllArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled&cancelled=eq.false&order=payment_date.desc,created_at.desc", token)
         prefs.edit()
             .putString("customers_json",rows.toString())
             .putString("payments_json",payments.toString())
             .putLong("last_sync",System.currentTimeMillis())
             .apply()
         return Pair(rows.length(), payments.length())
+    }
+
+    private fun requestAllArray(baseUrl: String, token: String): JSONArray {
+        val all = JSONArray()
+        var offset = 0
+        while (offset < 50000) {
+            val page = requestArray("$baseUrl&limit=1000&offset=$offset", token)
+            for (i in 0 until page.length()) all.put(page.get(i))
+            if (page.length() < 1000) return all
+            offset += page.length()
+        }
+        throw IllegalStateException("Xogta telefoonka waxay dhaaftay 50,000 diiwaan.")
     }
 
     private fun requestObject(url: String, body: String, token: String?): JSONObject = JSONObject(http(url, "POST", body, token))
