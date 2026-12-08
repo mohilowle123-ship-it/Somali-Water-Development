@@ -187,7 +187,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(w)
-        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261208-b381a64-login-fix")
+        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261208-android-session-95de506")
     }
 
     private inner class SwdAndroidBridge {
