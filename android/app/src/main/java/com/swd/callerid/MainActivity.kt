@@ -422,8 +422,11 @@ class MainActivity : Activity() {
     }
 
     private fun syncData(token: String): Pair<Int, Int> {
-        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=sqn,customer_data&limit=10000", token)
-        val payments = requestArray("$supabaseUrl/rest/v1/swd_payments?select=customer_sqn,amount,cancelled&cancelled=eq.false&limit=10000", token)
+        // owner_id is required to distinguish the same SQN belonging to different collectors.
+        // Active superadmins receive all customer rows through the dedicated SELECT RLS policy;
+        // regular collectors continue to receive only their own rows.
+        val rows = requestArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,customer_data&limit=10000", token)
+        val payments = requestArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled&cancelled=eq.false&limit=10000", token)
         prefs.edit()
             .putString("customers_json",rows.toString())
             .putString("payments_json",payments.toString())
