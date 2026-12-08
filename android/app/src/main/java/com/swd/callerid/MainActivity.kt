@@ -238,7 +238,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(w)
-        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261208-android-session-95de506")
+        w.loadUrl("https://mohilowle123-ship-it.github.io/Somali-Water-Development/?v=20261208-android-session-memory-17&swd_android=1")
     }
 
     // Retry until the asynchronously loaded web app exposes its session bridge.
