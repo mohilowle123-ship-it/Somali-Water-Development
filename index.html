@@ -1287,7 +1287,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
      const cloudVersionKey='swdCloudDataVersion_'+swdUser.id;
      // Only the Super Admin account receives the built-in legacy roster.
      // Newly created users start with an empty, isolated workspace and only see records they add themselves.
-     const needsRosterMigration=swdIsSuperAdmin && localStorage.getItem(cloudVersionKey)!==SWD_DATA_VERSION;
+     const needsRosterMigration=swdIsSuperAdmin && cloudRows.length===0 && localStorage.getItem(cloudVersionKey)!==SWD_DATA_VERSION;
      customers=needsRosterMigration
        ? [...DATA.customers.map(base=>mergeFreshCustomer(base,cloudMap.get(String(base.SQN)))),...cloudRows.filter(c=>!DATA.customers.some(base=>String(base.SQN)===String(c.SQN)))]
        : cloudRows;
