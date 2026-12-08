@@ -1195,7 +1195,7 @@ function runAppointmentTask(task){const next=swdAppointmentQueue.then(task,task)
 function swdAppointmentKey(a){return String(a.id||JSON.stringify([a.sqn,a.date,a.time,a.name,a.note,a.status]));}
 function drawAll(){drawHome();drawCustomers();drawBilled();drawUnbilled();drawAppointments();drawReports();}
 document.getElementById('search').addEventListener('input',drawCustomers);document.getElementById('zone').addEventListener('change',drawCustomers);document.getElementById('status').addEventListener('change',drawCustomers);document.getElementById('unbilledSearch').addEventListener('input',drawUnbilled);document.getElementById('billedSearch').addEventListener('input',drawBilled);document.getElementById('apptSearch').addEventListener('input',drawAppointments);
-setupZones();refreshZoneControls();drawAll();
+/* Initial screen drawing is deferred until the login click handler is safely installed. */
 
 // Final New Bill repair: load every current customer, including customers
 // added through Excel import, and retain the original record as a fallback.
@@ -1613,6 +1613,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  }
  document.getElementById('swdLogin').addEventListener('click',login);
  document.getElementById('swdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+ try{setupZones();refreshZoneControls();drawAll();}catch(initError){console.error('SWD initial screen setup failed after login handler installation:',initError);}
  window.__swdNativeSessionPending=null;
 window.__swdAcceptNativeSession=async function(accessToken,refreshToken){
   try{
