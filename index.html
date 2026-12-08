@@ -265,11 +265,11 @@ body[data-theme='dark'] .balance-zero{
  <div style="background:#fff;border:1px solid #dbe3ec;border-radius:16px;padding:26px;width:min(440px,100%);box-shadow:0 12px 40px #10243a22">
   <h2 style="margin-top:0;color:#10243a">SOM WATER APP</h2>
   <p>Ku gal username-kaaga iyo password-kaaga.</p>
-  <form id="swdLoginForm" autocomplete="on" onsubmit="return false">
+  <form id="swdLoginForm" autocomplete="off" onsubmit="return false">
    <label for="swdEmail">Username</label>
-   <input id="swdEmail" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username-kaaga ama email-ka maamulka" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;margin:7px 0 14px;font-size:16px">
+   <input id="swdEmail" name="username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Username-kaaga ama email-ka maamulka" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;margin:7px 0 14px;font-size:16px">
    <label for="swdPassword">Password</label>
-   <input id="swdPassword" name="password" type="password" autocomplete="current-password" autocapitalize="none" placeholder="Password-kaaga" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;margin:7px 0 14px;font-size:16px">
+   <input id="swdPassword" name="password" type="password" autocomplete="new-password" autocapitalize="none" placeholder="Password-kaaga" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;margin:7px 0 14px;font-size:16px">
    <button id="swdLogin" type="button" style="background:#1769aa;color:#fff;padding:12px 16px;border:0;border-radius:8px;font-weight:bold;width:100%">GAL APP-KA</button>
    <div id="swdMsg" style="color:#a11;margin-top:12px;white-space:pre-wrap"></div>
   </form>
@@ -1467,17 +1467,17 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    await loadCloud();
    alert('Waa lagu guuleystay. '+add.length+' macaamiil ayaa cloud-ka lagu daray.');
  }
- let swdRestoredSessionUser=null;
  async function login(){
    const loginName=document.getElementById('swdEmail').value.trim().toLowerCase();
    const email=loginName.includes('@')?loginName:(loginName+'@swd-login.invalid');
    const password=document.getElementById('swdPassword').value;
-   if(!loginName||(!password&&!swdRestoredSessionUser)){setMsg('Geli username iyo password.');return;}
+   if(!loginName||!password){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');return;}
+   if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');return;}
    const btn=document.getElementById('swdLogin');btn.disabled=true;btn.textContent='WAA LA GELAYAA...';setMsg('');
    try{
-     let data;
-     if(swdRestoredSessionUser){data={user:swdRestoredSessionUser};swdRestoredSessionUser=null;}
-     else{const result=await swdSupabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;data=result.data;}
+     const result=await swdSupabase.auth.signInWithPassword({email,password});
+     if(result.error)throw result.error;
+     const data=result.data;
      swdUser=data.user;
      const {data:profile,error:pe}=await swdSupabase.from('swd_profiles').select('role,active,display_name').eq('user_id',swdUser.id).single();
      if(pe)throw pe;
@@ -1614,26 +1614,10 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  document.getElementById('swdLogin').addEventListener('click',login);
  document.getElementById('swdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
  try{setupZones();refreshZoneControls();drawAll();}catch(initError){console.error('SWD initial screen setup failed after login handler installation:',initError);}
+ // Gelitaanka Android/session hore ma dhaafi karo foomka username/password.
  window.__swdNativeSessionPending=null;
-window.__swdAcceptNativeSession=async function(accessToken,refreshToken){
-  try{
-    if(!accessToken||!refreshToken)return;
-    if(!swdSupabase){window.__swdNativeSessionPending={accessToken,refreshToken};return;}
-    const restored=await swdSupabase.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
-    if(restored.error)throw restored.error;
-    if(!restored.data||!restored.data.user)throw new Error('Session-ka Android lama xaqiijin.');
-    swdRestoredSessionUser=restored.data.user;
-    const emailInput=document.getElementById('swdEmail');
-    if(emailInput)emailInput.value=restored.data.user.email||'';
-    const passwordInput=document.getElementById('swdPassword');
-    if(passwordInput)passwordInput.value='';
-    await login();
-  }catch(e){
-    console.error('Android session handoff failed:',e);
-    setMsg('Gelitaanka Android-ka wuu fashilmay: '+(e.message||e));
-  }
-};
-const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=async()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY);if(window.__swdNativeSessionPending){const pending=window.__swdNativeSessionPending;window.__swdNativeSessionPending=null;await window.__swdAcceptNativeSession(pending.accessToken,pending.refreshToken);return;}const {data,error}=await swdSupabase.auth.getSession();if(error)throw error;if(data&&data.session&&data.session.user){document.getElementById('swdEmail').value=data.session.user.email||'user';setMsg('Gmail-ka waa la helay. Geli password-ka, kadib riix GAL APP-KA.');}}catch(e){console.warn('Session-kii hore lama soo celin:',e);setMsg('Session-ka lama soo celin karin. Fadlan ku gal username iyo password.');}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
+ window.__swdAcceptNativeSession=function(){setMsg('Fadlan gacanta ku geli username-ka iyo password-ka, kadib riix GAL APP-KA.');};
+ const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});}catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
 // ===== END SWD ONLINE INTEGRATION =====
 
