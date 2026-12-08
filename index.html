@@ -1613,7 +1613,24 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  }
  document.getElementById('swdLogin').addEventListener('click',login);
  document.getElementById('swdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
- const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=async()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY);const {data,error}=await swdSupabase.auth.getSession();if(error)throw error;if(data&&data.session&&data.session.user){document.getElementById('swdEmail').value=data.session.user.email||'user';setMsg('Gmail-ka waa la helay. Geli password-ka, kadib riix GAL APP-KA.');}}catch(e){console.warn('Session-kii hore lama soo celin:',e);setMsg('Session-ka lama soo celin karin. Fadlan ku gal username iyo password.');}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
+ window.__swdAcceptNativeSession=async function(accessToken,refreshToken){
+  try{
+    if(!swdSupabase||!accessToken||!refreshToken)return;
+    const restored=await swdSupabase.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+    if(restored.error)throw restored.error;
+    if(!restored.data||!restored.data.user)throw new Error('Session-ka Android lama xaqiijin.');
+    swdRestoredSessionUser=restored.data.user;
+    const emailInput=document.getElementById('swdEmail');
+    if(emailInput)emailInput.value=restored.data.user.email||'';
+    const passwordInput=document.getElementById('swdPassword');
+    if(passwordInput)passwordInput.value='';
+    await login();
+  }catch(e){
+    console.error('Android session handoff failed:',e);
+    setMsg('Gelitaanka Android-ka wuu fashilmay: '+(e.message||e));
+  }
+};
+const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=async()=>{try{swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY);const {data,error}=await swdSupabase.auth.getSession();if(error)throw error;if(data&&data.session&&data.session.user){document.getElementById('swdEmail').value=data.session.user.email||'user';setMsg('Gmail-ka waa la helay. Geli password-ka, kadib riix GAL APP-KA.');}}catch(e){console.warn('Session-kii hore lama soo celin:',e);setMsg('Session-ka lama soo celin karin. Fadlan ku gal username iyo password.');}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
 // ===== END SWD ONLINE INTEGRATION =====
 
