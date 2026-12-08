@@ -247,7 +247,7 @@ class MainActivity : Activity() {
         val js = """
             (function(){
               if (typeof window.__swdAcceptNativeSession !== 'function') return 'WAIT';
-              window.__swdAcceptNativeSession(${'${JSONObject.quote(access)}'}, ${'${JSONObject.quote(refresh)}'});
+              window.__swdAcceptNativeSession(${JSONObject.quote(access)}, ${JSONObject.quote(refresh)});
               return 'SENT';
             })();
         """.trimIndent()
