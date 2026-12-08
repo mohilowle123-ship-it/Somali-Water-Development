@@ -1506,7 +1506,10 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    try{
      const result=sessionOverride?await swdSupabase.auth.setSession(sessionOverride):await swdSupabase.auth.signInWithPassword({email,password});
      if(result.error)throw result.error;
-     const data=result.data||{};\n     if(!data.session||!data.session.access_token||!data.user)throw new Error('Supabase ma soo celin session sax ah. Dib u hubi gelitaanka kadibna isku day mar kale.');\n     swdAccessToken=data.session.access_token;\n     swdUser=data.user;
+     const data=result.data||{};
+     if(!data.session||!data.session.access_token||!data.user)throw new Error('Supabase ma soo celin session sax ah. Dib u hubi gelitaanka kadibna isku day mar kale.');
+     swdAccessToken=data.session.access_token;
+     swdUser=data.user;
      // Keep every collector's browser cache separate; never reuse the shared legacy cache.
      KEY='waterCollectorDataV2_'+swdUser.id;
      APPT_KEY='waterCollectorAppointmentsV2_'+swdUser.id;
@@ -1688,7 +1691,16 @@ passBtn.onclick=()=>{
    return false;
  };
  const isAndroidWebView=(new URLSearchParams(window.location.search).get('swd_android')==='1') || (typeof window.SWDAndroid!=='undefined');
- const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{\n // The Android native layer owns its separate refresh token. Earlier WebView builds\n // also persisted that same token in localStorage, allowing two clients to rotate it.\n // Remove only the old Supabase auth entry; customer/payment caches remain untouched.\n try{localStorage.removeItem('sb-talceoqilveayzmltprn-auth-token');}catch(storageError){}\n // Keep the browser/WebView login session in memory only. The login gate is shown\n // on every page load, so persisting a rotating refresh token is unnecessary.\n swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:false,detectSessionInUrl:false}});\n swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});\n }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
+ const lib=document.createElement('script');lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';lib.onload=()=>{try{
+ // The Android native layer owns its separate refresh token. Earlier WebView builds
+ // also persisted that same token in localStorage, allowing two clients to rotate it.
+ // Remove only the old Supabase auth entry; customer/payment caches remain untouched.
+ try{localStorage.removeItem('sb-talceoqilveayzmltprn-auth-token');}catch(storageError){}
+ // Keep the browser/WebView login session in memory only. The login gate is shown
+ // on every page load, so persisting a rotating refresh token is unnecessary.
+ swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:false,detectSessionInUrl:false}});
+ swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});
+ }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
 // ===== END SWD ONLINE INTEGRATION =====
 
