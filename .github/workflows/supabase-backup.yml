@@ -31,6 +31,10 @@ jobs:
           set -euo pipefail
           test -n "$SUPABASE_DB_URL" || { echo "::error::Add SUPABASE_DB_URL in repository Actions secrets."; exit 1; }
           test -n "$BACKUP_PASSPHRASE" || { echo "::error::Add BACKUP_PASSPHRASE in repository Actions secrets."; exit 1; }
+          case "$SUPABASE_DB_URL" in
+            *:5432/*) ;;
+            *) echo "::error::Use the Supabase Session Pooler URI on port 5432 (not Transaction Pooler port 6543)."; exit 1 ;;
+          esac
 
       - name: Install Supabase CLI and GPG
         uses: supabase/setup-cli@v3
@@ -44,9 +48,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
-          supabase db dump --db-url="$SUPABASE_DB_URL" -f backup/roles.sql --role-only
-          supabase db dump --db-url="$SUPABASE_DB_URL" -f backup/schema.sql
-          supabase db dump --db-url="$SUPABASE_DB_URL" -f backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
           test -s backup/roles.sql
           test -s backup/schema.sql
           test -s backup/data.sql
