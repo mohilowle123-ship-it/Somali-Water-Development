@@ -12,6 +12,37 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Reproduce browser Supabase client initialization
+        shell: bash
+        run: |
+          npm install --no-save --ignore-scripts @supabase/supabase-js@2.120.0
+          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          SWD_TEST_API_KEY="$API_KEY" node --input-type=module <<'JS'
+          import { createClient } from '@supabase/supabase-js'
+          const store = new Map()
+          const storage = {
+            getItem: (key) => store.has(key) ? store.get(key) : null,
+            setItem: (key, value) => store.set(key, value),
+            removeItem: (key) => store.delete(key),
+          }
+          const client = createClient(
+            'https://talceoqilveayzmltprn.supabase.co',
+            process.env.SWD_TEST_API_KEY,
+            { auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, storageKey: 'swd-auth-session-v6', storage } }
+          )
+          client.auth.onAuthStateChange((event, session) => {
+            console.log('SDK_AUTH_EVENT=' + event + ';SESSION=' + Boolean(session))
+          })
+          const result = await client.auth.signInWithPassword({
+            email: 'swd-diagnostic-nonexistent-20261209@example.invalid',
+            password: 'not-a-real-password'
+          })
+          console.log('SDK_SIGNIN_ERROR=' + (result.error?.name || 'none'))
+          console.log('SDK_SIGNIN_MESSAGE=' + (result.error?.message || 'none'))
+          console.log('SDK_SIGNIN_CODE=' + (result.error?.code || 'none'))
+          console.log('SDK_SESSION_RETURNED=' + Boolean(result.data?.session))
+          await client.auth.dispose()
+          JS
       - name: Check configured auth and data endpoints
         shell: bash
         run: |
