@@ -1720,31 +1720,16 @@ passBtn.onclick=()=>{
  // Validate the persisted browser session before supabase-js loads it. A malformed
  // or expired record with an empty refresh_token makes auth initialization throw
  // "Auth session missing!" before password sign-in can complete.
+ // Keep auth sessions in memory only. This bypasses all stale/corrupt browser
+ // auth records and prevents refresh-token reuse across browser tabs/devices.
+ // A page reload requires a fresh login; customer and appointment data are untouched.
+ const swdAuthMemoryStore=new Map();
  const swdAuthStorage={
-   getItem(key){
-     let raw=null;
-     try{raw=localStorage.getItem(key);}catch(e){console.warn('SWD auth storage read failed:',e);return null;}
-     if(!raw)return null;
-     try{
-       const session=JSON.parse(raw);
-       if(!session||typeof session!=='object'||Array.isArray(session)||
-          typeof session.refresh_token!=='string'||!session.refresh_token.trim()||
-          !session.user||typeof session.user!=='object'||Array.isArray(session.user)){
-         localStorage.removeItem(key);
-         console.warn('SWD discarded an invalid stored auth session.');
-         return null;
-       }
-       return raw;
-     }catch(e){
-       try{localStorage.removeItem(key);}catch(removeError){}
-       console.warn('SWD discarded unreadable auth storage.');
-       return null;
-     }
-   },
-   setItem(key,value){localStorage.setItem(key,value);},
-   removeItem(key){localStorage.removeItem(key);}
+   getItem(key){return swdAuthMemoryStore.has(key)?swdAuthMemoryStore.get(key):null;},
+   setItem(key,value){swdAuthMemoryStore.set(key,value);},
+   removeItem(key){swdAuthMemoryStore.delete(key);}
  };
- swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v5',storage:swdAuthStorage}});
+ swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v6',storage:swdAuthStorage}});
  swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});
  }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
