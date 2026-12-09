@@ -72,6 +72,18 @@ jobs:
           sha256sum supabase-backup.tar.gz.gpg > supabase-backup.sha256
           rm -rf backup backup.tar.gz
 
+      - name: Verify checksum and test decryption
+        shell: bash
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          sha256sum --check supabase-backup.sha256
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --decrypt --output backup-verify.tar.gz supabase-backup.tar.gz.gpg
+          test -s backup-verify.tar.gz
+          tar -tzf backup-verify.tar.gz >/dev/null
+          rm -f backup-verify.tar.gz
+
       - name: Store encrypted backup artifact
         uses: actions/upload-artifact@v4
         with:
