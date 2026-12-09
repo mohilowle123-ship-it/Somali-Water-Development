@@ -1703,7 +1703,7 @@ passBtn.onclick=()=>{
    }
  }catch(storageError){}
  // Keep the authenticated browser session available to PostgREST and Functions calls.
- swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});
+ swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v3'}});
  swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});
  }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
