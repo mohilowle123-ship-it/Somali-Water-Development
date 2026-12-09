@@ -1513,14 +1513,16 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    if(!sessionOverride&&(!loginName||!password)){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
    if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
    setMsg('');
-   let loginStage='password authentication';
+   let loginStage='preparing authentication';
    try{
      let result;
      if(sessionOverride){
+       loginStage='installing native auth session';
        result=await swdSupabase.auth.setSession(sessionOverride);
      }else{
        // Match the direct password-token request used by the Android client.
        // Supabase JS then manages the returned access/refresh-token session.
+       loginStage='password token request';
        const authResponse=await fetch(SWD_SUPABASE_URL+'/auth/v1/token?grant_type=password',{
          method:'POST',
          headers:{'Content-Type':'application/json','apikey':SWD_SUPABASE_KEY},
@@ -1535,6 +1537,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
        if(!authPayload.access_token||!authPayload.refresh_token){
          throw new Error('Adeegga gelitaanku ma soo celin access token iyo refresh token sax ah.');
        }
+       loginStage='installing auth session';
        result=await swdSupabase.auth.setSession({
          access_token:authPayload.access_token,
          refresh_token:authPayload.refresh_token
@@ -1711,7 +1714,7 @@ passBtn.onclick=()=>{
      document.getElementById('swdBackupBtn').onclick=()=>document.getElementById('swdBackupFile').click();
      document.getElementById('swdBackupFile').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{await importBackup(f);}catch(e){alert('Backup lama gelin: '+(e.message||e));}finally{ev.target.value='';}};
      document.getElementById('swdSyncBtn').onclick=()=>{scheduleCloudSave();alert('Sync ayaa la bilaabay.');};
-   }catch(e){console.error('SWD login failed during '+loginStage+':',e);setMsg('Login error ('+loginStage+'): '+(e.message||'Login ma suurtagelin.'));}
+   }catch(e){console.error('SWD login failed during '+loginStage+':',e);const detail=[e&&e.message,e&&e.code?'code='+e.code:'',e&&e.status?'status='+e.status:''].filter(Boolean).join(' | ');setMsg('Login error ('+loginStage+'): '+(detail||'Login ma suurtagelin.'));}
    finally{btn.disabled=false;btn.textContent='GAL APP-KA';}
  }
  // Login handlers were bound at the start of this gate initializer.
