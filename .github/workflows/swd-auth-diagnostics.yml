@@ -58,4 +58,5 @@ jobs:
               print("RESPONSE_BODY_NOT_JSON")
           PY
           check_get "REST_OPENAPI" "$PROJECT_URL/rest/v1/"
+          check_get "PROFILE_TABLE_ROUTE" "$PROJECT_URL/rest/v1/swd_profiles?select=user_id&limit=1"
           check_get "EDGE_FUNCTION_PREFLIGHT" "$PROJECT_URL/functions/v1/clever-processor"
