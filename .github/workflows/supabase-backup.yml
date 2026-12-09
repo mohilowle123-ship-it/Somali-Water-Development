@@ -6,7 +6,7 @@ on:
     - cron: "15 2 * * *"
   push:
     branches:
-      - safeguard/pre-update-protection
+      - main
     paths:
       - ".github/workflows/supabase-backup.yml"
 
