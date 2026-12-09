@@ -1268,6 +1268,14 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  if(!gate) throw new Error('Login form-ka lama helin. Dib u cusboonaysii bogga.');
  gate.style.display='flex';
  const setMsg=t=>document.getElementById('swdMsg').textContent=t||'';
+ // Bind the login controls immediately. A later dashboard/admin initialization
+ // error must never leave the login button without its click handler.
+ const earlyLoginButton=document.getElementById('swdLogin');
+ const earlyPasswordInput=document.getElementById('swdPassword');
+ if(!earlyLoginButton||!earlyPasswordInput) throw new Error('Login controls lama helin.');
+ earlyLoginButton.addEventListener('click',login);
+ earlyPasswordInput.addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+ window.__swdLoginHandlerReady=true;
  async function swdReadAllRows(makeQuery){
    const rows=[];
    for(let offset=0;offset<50000;offset+=1000){
@@ -1497,12 +1505,14 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  window.swdAdminFixPayment=async function(id){const p=(swdAdminData?.payments||[]).find(x=>String(x.id)===String(id));if(!p||p.cancelled)return;const v=prompt('Lacagta saxda ah ($)',p.amount);if(v===null)return;if(!(Number(v)>0)){alert('Lacag sax ah geli.');return;}const date=prompt('Taariikhda (YYYY-MM-DD)',p.payment_date);if(date===null)return;const method=prompt('Habka lacagta',p.method||'Cash');if(method===null)return;const zone=prompt('Zone-ka',p.zone||'');if(zone===null)return;const note=prompt('Faallo',p.note||'');if(note===null)return;try{const d=await swdAdminCall({action:'admin_update_payment',owner_id:document.getElementById('swdAdminUserSelect').value,payment_id:id,amount:Number(v),payment_date:date,method,zone,note});alert(d.message||'Lacagta waa la saxay.');await window.swdAdminLoadSelected();}catch(e){alert('Sixiddu ma dhicin: '+e.message);}};
 
  async function login(sessionOverride){
+   const btn=document.getElementById('swdLogin');
+   if(btn){btn.disabled=true;btn.textContent='WAA LA GELAYAA...';}
    const loginName=document.getElementById('swdEmail').value.trim().toLowerCase();
    const email=loginName.includes('@')?loginName:(loginName+'@swd-login.invalid');
    const password=document.getElementById('swdPassword').value;
-   if(!sessionOverride&&(!loginName||!password)){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');return;}
-   if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');return;}
-   const btn=document.getElementById('swdLogin');btn.disabled=true;btn.textContent='WAA LA GELAYAA...';setMsg('');
+   if(!sessionOverride&&(!loginName||!password)){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
+   if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
+   setMsg('');
    try{
      const result=sessionOverride?await swdSupabase.auth.setSession(sessionOverride):await swdSupabase.auth.signInWithPassword({email,password});
      if(result.error)throw result.error;
@@ -1678,8 +1688,7 @@ passBtn.onclick=()=>{
    }catch(e){setMsg(e.message||'Login ma suurtagelin.');}
    finally{btn.disabled=false;btn.textContent='GAL APP-KA';}
  }
- document.getElementById('swdLogin').addEventListener('click',login);
- document.getElementById('swdPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+ // Login handlers were bound at the start of this gate initializer.
  try{setupZones();refreshZoneControls();drawAll();}catch(initError){console.error('SWD initial screen setup failed after login handler installation:',initError);}
  // Android native auth and the WebView must NEVER share a rotating refresh token.
  // The native layer keeps its own token for Caller ID sync; the app login below
