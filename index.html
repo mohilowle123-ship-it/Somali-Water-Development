@@ -1513,6 +1513,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    if(!sessionOverride&&(!loginName||!password)){setMsg('Fadlan geli username-ka iyo password-ka labadaba.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
    if(!swdSupabase){setMsg('Xiriirka gelitaanka wali ma diyaarsana. Sug dhowr ilbiriqsi oo isku day mar kale.');if(btn){btn.disabled=false;btn.textContent='GAL APP-KA';}return;}
    setMsg('');
+   let loginStage='password authentication';
    try{
      const result=sessionOverride?await swdSupabase.auth.setSession(sessionOverride):await swdSupabase.auth.signInWithPassword({email,password});
      if(result.error)throw result.error;
@@ -1525,6 +1526,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
      APPT_KEY='waterCollectorAppointmentsV2_'+swdUser.id;
      VERSION_KEY='swdDataVersion_'+swdUser.id;
      customers=[];appointments=[];
+     loginStage='profile lookup';
      const {data:profile,error:pe}=await swdSupabase.from('swd_profiles').select('role,active,display_name').eq('user_id',swdUser.id).single();
      if(pe)throw pe;
      if(!profile||profile.active===false)throw new Error('Akoonka waa dansan yahay. La xiriir maamulka.');
@@ -1685,7 +1687,7 @@ passBtn.onclick=()=>{
      document.getElementById('swdBackupBtn').onclick=()=>document.getElementById('swdBackupFile').click();
      document.getElementById('swdBackupFile').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{await importBackup(f);}catch(e){alert('Backup lama gelin: '+(e.message||e));}finally{ev.target.value='';}};
      document.getElementById('swdSyncBtn').onclick=()=>{scheduleCloudSave();alert('Sync ayaa la bilaabay.');};
-   }catch(e){setMsg(e.message||'Login ma suurtagelin.');}
+   }catch(e){console.error('SWD login failed during '+loginStage+':',e);setMsg(e.message||'Login ma suurtagelin.');}
    finally{btn.disabled=false;btn.textContent='GAL APP-KA';}
  }
  // Login handlers were bound at the start of this gate initializer.
@@ -1704,15 +1706,18 @@ passBtn.onclick=()=>{
  // Browser and Android WebView sign in independently with the credentials
  // entered on this login screen. The native Caller-ID session is never injected,
  // so the two clients cannot race to rotate the same refresh token.
- // Clear one obsolete auth entry once only; customer/payment/appointment data is untouched.
+ // Retire old browser auth stores before constructing the client. The previous
+ // migration only removed Supabase's default key, not SWD's custom v4 key.
+ // This is a one-time auth-only cleanup; app data and native Android tokens are untouched.
  try{
-   if(localStorage.getItem('swdAuthStorageResetV2_20261208')!=='1'){
-     localStorage.removeItem('sb-talceoqilveayzmltprn-auth-token');
-     localStorage.setItem('swdAuthStorageResetV2_20261208','1');
+   if(localStorage.getItem('swdAuthStorageResetV3_20261209')!=='1'){
+     ['swd-auth-session-v4','swd-auth-session-v3','sb-talceoqilveayzmltprn-auth-token'].forEach(key=>localStorage.removeItem(key));
+     localStorage.setItem('swdAuthStorageResetV3_20261209','1');
    }
- }catch(storageError){}
- // Keep the authenticated browser session available to PostgREST and Functions calls.
- swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v4'}});
+ }catch(storageError){console.warn('SWD old auth storage cleanup could not complete:',storageError);}
+ // Use a fresh versioned key so malformed sessions from earlier releases cannot
+ // be loaded by this client during INITIAL_SESSION.
+ swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v5'}});
  swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});
  }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
