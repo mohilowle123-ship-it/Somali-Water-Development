@@ -1273,7 +1273,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
  const earlyLoginButton=document.getElementById('swdLogin');
  const earlyPasswordInput=document.getElementById('swdPassword');
  if(!earlyLoginButton||!earlyPasswordInput) throw new Error('Login controls lama helin.');
- earlyLoginButton.addEventListener('click',login);
+ earlyLoginButton.addEventListener('click',()=>login());
  earlyPasswordInput.addEventListener('keydown',e=>{if(e.key==='Enter')login();});
  window.__swdLoginHandlerReady=true;
  async function swdReadAllRows(makeQuery){
