@@ -1,0 +1,49 @@
+name: SWD backend connectivity diagnostics
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/swd-auth-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check configured auth and data endpoints
+        shell: bash
+        run: |
+          set +e
+          PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
+          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          if [ -z "$API_KEY" ]; then
+            echo "RESULT: No publishable API key found in index.html"
+            exit 1
+          fi
+          check_get() {
+            LABEL="$1"
+            URL="$2"
+            CODE="$(curl --connect-timeout 10 --max-time 20 -sS -o /tmp/swd-response -w '%{http_code}' "$URL" -H "apikey: $API_KEY" 2>/tmp/swd-curl-error)"
+            echo "$LABEL HTTP_STATUS=$CODE"
+            if [ -s /tmp/swd-curl-error ]; then
+              sed -E 's/(https?:\/\/[^ ]+).*/[endpoint redacted]/' /tmp/swd-curl-error | head -n 2
+            fi
+            if [ "$CODE" != "000" ]; then
+              python3 - <<'PY'
+          import json
+          try:
+              d=json.load(open('/tmp/swd-response'))
+              if isinstance(d,dict):
+                  print("RESPONSE_FIELDS="+",".join(sorted(d.keys())[:20]))
+                  for k in ("message","msg","error","error_description","code"):
+                      if isinstance(d.get(k),str): print(k.upper()+"="+d[k][:240])
+          except Exception:
+              print("RESPONSE_BODY_NOT_JSON")
+          PY
+            fi
+          }
+          check_get "AUTH_SETTINGS" "$PROJECT_URL/auth/v1/settings"
+          check_get "REST_OPENAPI" "$PROJECT_URL/rest/v1/"
+          check_get "EDGE_FUNCTION_PREFLIGHT" "$PROJECT_URL/functions/v1/clever-processor"
