@@ -1515,7 +1515,31 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
    setMsg('');
    let loginStage='password authentication';
    try{
-     const result=sessionOverride?await swdSupabase.auth.setSession(sessionOverride):await swdSupabase.auth.signInWithPassword({email,password});
+     let result;
+     if(sessionOverride){
+       result=await swdSupabase.auth.setSession(sessionOverride);
+     }else{
+       // Match the direct password-token request used by the Android client.
+       // Supabase JS then manages the returned access/refresh-token session.
+       const authResponse=await fetch(SWD_SUPABASE_URL+'/auth/v1/token?grant_type=password',{
+         method:'POST',
+         headers:{'Content-Type':'application/json','apikey':SWD_SUPABASE_KEY},
+         body:JSON.stringify({email,password})
+       });
+       let authPayload={};
+       try{authPayload=await authResponse.json();}catch(parseError){}
+       if(!authResponse.ok){
+         const authMessage=authPayload.msg||authPayload.message||authPayload.error_description||authPayload.error||('HTTP '+authResponse.status);
+         throw new Error(String(authMessage));
+       }
+       if(!authPayload.access_token||!authPayload.refresh_token){
+         throw new Error('Adeegga gelitaanku ma soo celin access token iyo refresh token sax ah.');
+       }
+       result=await swdSupabase.auth.setSession({
+         access_token:authPayload.access_token,
+         refresh_token:authPayload.refresh_token
+       });
+     }
      if(result.error)throw result.error;
      const data=result.data||{};
      if(!data.session||!data.session.access_token||!data.user)throw new Error('Supabase ma soo celin session sax ah. Dib u hubi gelitaanka kadibna isku day mar kale.');
@@ -1715,21 +1739,9 @@ passBtn.onclick=()=>{
      localStorage.setItem('swdAuthStorageResetV3_20261209','1');
    }
  }catch(storageError){console.warn('SWD old auth storage cleanup could not complete:',storageError);}
- // Use a fresh versioned key so malformed sessions from earlier releases cannot
- // be loaded by this client during INITIAL_SESSION.
- // Validate the persisted browser session before supabase-js loads it. A malformed
- // or expired record with an empty refresh_token makes auth initialization throw
- // "Auth session missing!" before password sign-in can complete.
- // Keep auth sessions in memory only. This bypasses all stale/corrupt browser
- // auth records and prevents refresh-token reuse across browser tabs/devices.
- // A page reload requires a fresh login; customer and appointment data are untouched.
- const swdAuthMemoryStore=new Map();
- const swdAuthStorage={
-   getItem(key){return swdAuthMemoryStore.has(key)?swdAuthMemoryStore.get(key):null;},
-   setItem(key,value){swdAuthMemoryStore.set(key,value);},
-   removeItem(key){swdAuthMemoryStore.delete(key);}
- };
- swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v6',storage:swdAuthStorage}});
+ // Use standard browser storage with a new key to avoid loading legacy session
+ // records while preserving authentication across page reloads.
+ swdSupabase=window.supabase.createClient(SWD_SUPABASE_URL,SWD_SUPABASE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:false,storageKey:'swd-auth-session-v7'}});
  swdSupabase.auth.onAuthStateChange((event,session)=>{if(session&&session.access_token){swdAccessToken=session.access_token;swdUser=session.user||swdUser;}else if(event==='SIGNED_OUT'){swdAccessToken='';swdUser=null;}});
  }catch(e){console.error('Supabase initialization failed:',e);setMsg('Xiriirka gelitaanka lama diyaarin: '+(e.message||e));}};lib.onerror=()=>setMsg('Supabase library lama soo dejin. Hubi internet-ka.');document.head.appendChild(lib);
 })();
