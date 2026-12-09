@@ -1,0 +1,79 @@
+name: Encrypted Supabase Backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 2 * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/supabase-backup.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-encrypted-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check required secrets
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Add SUPABASE_DB_URL in repository Actions secrets."; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::Add BACKUP_PASSPHRASE in repository Actions secrets."; exit 1; }
+
+      - name: Install Supabase CLI and GPG
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Export schema, roles and application data
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          test -s backup/roles.sql
+          test -s backup/schema.sql
+          test -s backup/data.sql
+          {
+            echo "created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "project_ref=talceoqilveayzmltprn"
+            sha256sum backup/roles.sql backup/schema.sql backup/data.sql
+          } > backup/MANIFEST.txt
+          tar -czf backup.tar.gz -C backup .
+
+      - name: Encrypt backup archive
+        shell: bash
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 --output supabase-backup.tar.gz.gpg backup.tar.gz
+          test -s supabase-backup.tar.gz.gpg
+          sha256sum supabase-backup.tar.gz.gpg > supabase-backup.sha256
+          rm -rf backup backup.tar.gz
+
+      - name: Store encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-encrypted-backup-${{ github.run_id }}
+          path: |
+            supabase-backup.tar.gz.gpg
+            supabase-backup.sha256
+          if-no-files-found: error
+          retention-days: 30
