@@ -33,9 +33,9 @@ jobs:
           test -n "$BACKUP_PASSPHRASE" || { echo "::error::Add BACKUP_PASSPHRASE in repository Actions secrets."; exit 1; }
 
       - name: Install Supabase CLI and GPG
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.5.0
 
       - name: Export schema, roles and application data
         shell: bash
