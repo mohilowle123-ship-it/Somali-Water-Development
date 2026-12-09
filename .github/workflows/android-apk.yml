@@ -17,6 +17,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Diagnose SWD authentication backend
+        shell: bash
+        run: |
+          set +e
+          PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
+          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          if [ -z "$API_KEY" ]; then
+            echo "AUTH_DIAGNOSTIC: no publishable key found in index.html"
+            exit 1
+          fi
+          check_endpoint() {
+            LABEL="$1"
+            URL="$2"
+            CODE="$(curl --connect-timeout 10 --max-time 20 -sS -o /tmp/swd-response -w '%{http_code}' "$URL" -H "apikey: $API_KEY" 2>/tmp/swd-curl-error)"
+            echo "$LABEL HTTP_STATUS=$CODE"
+            if [ -s /tmp/swd-curl-error ]; then
+              cat /tmp/swd-curl-error
+            fi
+            if [ "$CODE" != "000" ]; then
+              python3 - <<'PY'
+          import json
+          try:
+              d=json.load(open('/tmp/swd-response'))
+              if isinstance(d,dict):
+                  for k in ("message","msg","error","error_description","code"):
+                      if isinstance(d.get(k),str): print(k.upper()+"="+d[k][:240])
+                  print("RESPONSE_FIELDS="+",".join(sorted(d.keys())[:20]))
+          except Exception:
+              print("RESPONSE_BODY_NOT_JSON")
+          PY
+            fi
+          }
+          check_endpoint "AUTH_SETTINGS" "$PROJECT_URL/auth/v1/settings"
+          check_endpoint "REST_API" "$PROJECT_URL/rest/v1/"
+          check_endpoint "ADMIN_FUNCTION" "$PROJECT_URL/functions/v1/clever-processor"
       - name: Build debug APK
         run: gradle -p android assembleDebug
       - name: Upload APK
