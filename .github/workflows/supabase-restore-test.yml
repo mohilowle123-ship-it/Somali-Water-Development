@@ -1,0 +1,199 @@
+name: Isolated Supabase Restore Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: "Successful production backup workflow run ID"
+        required: true
+        type: string
+        default: "48513311288"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: supabase-isolated-restore-test
+  cancel-in-progress: false
+
+jobs:
+  restore-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate restore target and source run
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          test -n "$SUPABASE_TEST_DB_URL" || { echo "::error::Missing SUPABASE_TEST_DB_URL repository secret."; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::Missing BACKUP_PASSPHRASE repository secret."; exit 1; }
+          [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Backup run ID must contain digits only."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, unquote
+
+          raw = os.environ["SUPABASE_TEST_DB_URL"]
+          u = urlsplit(raw)
+          expected_user = "postgres.fxeayuthqtehypswwtzo"
+          if u.scheme not in ("postgres", "postgresql"):
+              raise SystemExit("Connection URI must use postgres/postgresql.")
+          if u.hostname is None or not u.hostname.endswith(".pooler.supabase.com"):
+              raise SystemExit("Restore target must be a Supabase shared Session Pooler host.")
+          if u.port != 5432 or u.path != "/postgres":
+              raise SystemExit("Restore target must use Session Pooler port 5432 and database postgres.")
+          if unquote(u.username or "") != expected_user:
+              raise SystemExit("Restore target project reference is not the approved test project.")
+          if "talceoqilveayzmltprn" in raw:
+              raise SystemExit("Production project reference detected; refusing to continue.")
+          print("Restore target validated: isolated test project only.")
+          PY
+
+      - name: Download selected encrypted production backup
+        uses: actions/download-artifact@v4
+        with:
+          name: supabase-encrypted-backup-${{ inputs.backup_run_id }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.backup_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: incoming-backup
+
+      - name: Verify and decrypt production backup
+        shell: bash
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          cd incoming-backup
+          sha256sum --check supabase-backup.sha256
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --decrypt --output backup.tar.gz supabase-backup.tar.gz.gpg
+          mkdir extracted
+          tar -xzf backup.tar.gz -C extracted
+          test -s extracted/roles.sql
+          test -s extracted/schema.sql
+          test -s extracted/data.sql
+          grep -Fx "project_ref=talceoqilveayzmltprn" extracted/MANIFEST.txt
+          tail -n +3 extracted/MANIFEST.txt | sed 's#  backup/#  #' | (cd extracted && sha256sum --check)
+          echo "Encrypted artifact, manifest, and SQL file checks passed."
+
+      - name: Create encrypted safety snapshot of the test database
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" -w /work \
+            -e SUPABASE_TEST_DB_URL \
+            postgres:17 bash -euc 'pg_dump --format=custom --no-owner --no-acl --file=/work/test-before-restore.dump "$SUPABASE_TEST_DB_URL"'
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 --output test-before-restore.dump.gpg test-before-restore.dump
+          sha256sum test-before-restore.dump.gpg > test-before-restore.sha256
+          rm -f test-before-restore.dump
+
+      - name: Store encrypted pre-restore test snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-db-before-restore-${{ github.run_id }}
+          path: |
+            test-before-restore.dump.gpg
+            test-before-restore.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Require an empty application database on the test target
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          count=$(docker run --rm -i -e SUPABASE_TEST_DB_URL postgres:17 bash -euc 'psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -At' <<'SQL'
+          SELECT count(*)
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind IN ('r','p','v','m')
+            AND n.nspname NOT LIKE 'pg_%'
+            AND n.nspname NOT IN (
+              'information_schema','auth','storage','extensions','graphql',
+              'graphql_public','realtime','supabase_functions',
+              'supabase_migrations','vault','net','cron','pgmq','pgsodium'
+            );
+          SQL
+          )
+          if [ "$count" != "0" ]; then
+            echo "::error::Test database is not empty ($count application tables/views found). No restore was attempted. No existing test data was changed."
+            exit 1
+          fi
+          echo "Test database is empty; safe to proceed."
+
+      - name: Restore roles, schema, and data into the test project only
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/incoming-backup/extracted:/backup:ro" \
+            -e SUPABASE_TEST_DB_URL \
+            postgres:17 bash -euc '
+              psql --single-transaction --set ON_ERROR_STOP=1 \
+                --file /backup/roles.sql \
+                --command "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;" \
+                --file /backup/schema.sql \
+                --file /backup/data.sql \
+                --dbname "$SUPABASE_TEST_DB_URL"
+            '
+
+      - name: Verify restored application tables and rows
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm -i -e SUPABASE_TEST_DB_URL postgres:17 bash -euc 'psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1' <<'SQL'
+          DO $$
+          DECLARE
+            r record;
+            table_count integer := 0;
+            total_rows bigint := 0;
+            row_count bigint;
+          BEGIN
+            FOR r IN
+              SELECT schemaname, tablename
+              FROM pg_tables
+              WHERE schemaname NOT LIKE 'pg_%'
+                AND schemaname NOT IN (
+                  'information_schema','auth','storage','extensions','graphql',
+                  'graphql_public','realtime','supabase_functions',
+                  'supabase_migrations','vault','net','cron','pgmq','pgsodium'
+                )
+            LOOP
+              EXECUTE format('SELECT count(*) FROM %I.%I', r.schemaname, r.tablename)
+                INTO row_count;
+              table_count := table_count + 1;
+              total_rows := total_rows + row_count;
+            END LOOP;
+            IF table_count = 0 THEN
+              RAISE EXCEPTION 'Restore verification failed: no application tables found.';
+            END IF;
+            IF total_rows = 0 THEN
+              RAISE EXCEPTION 'Restore verification failed: no application rows found.';
+            END IF;
+            RAISE NOTICE 'RESTORE_VERIFIED application_tables=%, application_rows=%',
+              table_count, total_rows;
+          END
+          $$;
+          SQL
+
+      - name: Confirm restore test completion
+        run: echo "Isolated database restore and post-restore table/row checks completed. Production was not a restore target."
