@@ -48,7 +48,7 @@ class IncomingCallService : CallScreeningService() {
             }
             identity?.sqn.isNullOrBlank() || identity?.zone.isNullOrBlank() -> {
                 title = identity?.name ?: "Macmiil lama aqoonsan"
-                body = "Tel: " + number + "\nSQN ama Zone lagama helin Contact-ka. Magaca iyo lambarka app-ka looma adeegsan aqoonsi ahaan. Xogta lacagta lama muujinayo."
+                body = "Macmiilka ayaa ku soo wacaya\nTel: " + number + "\nSQN ama Zone lagama helin Contact-ka. Magaca iyo lambarka app-ka looma adeegsan aqoonsi ahaan. Xogta lacagta lama muujinayo."
             }
             matches.size == 1 -> {
                 val customer = matches.first()
@@ -110,43 +110,93 @@ class IncomingCallService : CallScreeningService() {
     // Google/Gmail-synced contacts are exposed through Android's Contacts provider.
     // Read all contact data fields because SQN/Zone may be in name, company, notes, or custom fields.
     private fun findContactIdentity(number: String): ContactIdentity? = runCatching {
-        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return@runCatching null
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            return@runCatching null
+
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         val contacts = linkedMapOf<Long, String?>()
-        contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.CONTACT_ID, ContactsContract.PhoneLookup.DISPLAY_NAME),
-            null, null, null)?.use { c ->
-            val idCol = c.getColumnIndex(ContactsContract.PhoneLookup.CONTACT_ID)
-            val nameCol = c.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
-            while (c.moveToNext()) if (idCol >= 0)
-                contacts[c.getLong(idCol)] = if (nameCol >= 0) c.getString(nameCol) else null
-        }
-        if (contacts.isEmpty()) return@runCatching null
-        val pairs = linkedSetOf<Pair<String, String>>()
-        var displayName: String? = contacts.values.firstOrNull { !it.isNullOrBlank() }
-        for ((contactId, name) in contacts) {
-            val values = mutableListOf<String>()
-            if (!name.isNullOrBlank()) values.add(name)
-            val columns = arrayOf(ContactsContract.Data.DATA1, ContactsContract.Data.DATA2,
-                ContactsContract.Data.DATA3, ContactsContract.Data.DATA4, ContactsContract.Data.DATA5,
-                ContactsContract.Data.DATA6, ContactsContract.Data.DATA7, ContactsContract.Data.DATA8,
-                ContactsContract.Data.DATA9, ContactsContract.Data.DATA10, ContactsContract.Data.DATA11,
-                ContactsContract.Data.DATA12, ContactsContract.Data.DATA13, ContactsContract.Data.DATA14,
-                ContactsContract.Data.DATA15)
-            contentResolver.query(ContactsContract.Data.CONTENT_URI, columns,
-                ContactsContract.Data.CONTACT_ID + "=?", arrayOf(contactId.toString()), null)?.use { c ->
-                while (c.moveToNext()) for (i in 0 until c.columnCount) {
-                    val v = c.getString(i)?.trim()
-                    if (!v.isNullOrBlank()) values.add(v)
+        contentResolver.query(uri,
+            arrayOf(ContactsContract.PhoneLookup.CONTACT_ID, ContactsContract.PhoneLookup.DISPLAY_NAME),
+            null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(ContactsContract.PhoneLookup.CONTACT_ID)
+            val nameColumn = cursor.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (idColumn >= 0) {
+                    contacts[cursor.getLong(idColumn)] =
+                        if (nameColumn >= 0) cursor.getString(nameColumn) else null
                 }
             }
-            val all = values.joinToString("\n")
-            val sqns = Regex("(?i)\\bSQN\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
-                .findAll(all).map { it.groupValues[1].trim() }.toSet()
-            val zones = Regex("(?i)\\b(?:ZONE|ZN)\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
-                .findAll(all).map { it.groupValues[1].trim() }.toSet()
-            if (sqns.size > 1 || zones.size > 1) return@runCatching ContactIdentity(displayName, null, null, true)
-            if (sqns.size == 1 && zones.size == 1) pairs.add(Pair(sqns.first(), zones.first()))
         }
+        if (contacts.isEmpty()) return@runCatching null
+
+        val pairs = linkedSetOf<Pair<String, String>>()
+        var displayName: String? = contacts.values.firstOrNull { !it.isNullOrBlank() }
+        val sqnPattern = Regex("(?i)\\bSQN\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
+        val zonePattern = Regex("(?i)\\b(?:ZONE|ZN)\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
+        val labelNames = setOf("SQN", "ZONE", "ZN")
+        val phoneDigits = number.filter(Char::isDigit)
+
+        for ((contactId, name) in contacts) {
+            val contactSqns = linkedSetOf<String>()
+            val contactZones = linkedSetOf<String>()
+
+            fun parseText(value: String) {
+                sqnPattern.findAll(value).forEach { contactSqns.add(it.groupValues[1].trim()) }
+                zonePattern.findAll(value).forEach { contactZones.add(it.groupValues[1].trim()) }
+            }
+
+            if (!name.isNullOrBlank()) parseText(name)
+
+            val columns = arrayOf(
+                ContactsContract.Data.MIMETYPE,
+                ContactsContract.Data.DATA1, ContactsContract.Data.DATA2, ContactsContract.Data.DATA3,
+                ContactsContract.Data.DATA4, ContactsContract.Data.DATA5, ContactsContract.Data.DATA6,
+                ContactsContract.Data.DATA7, ContactsContract.Data.DATA8, ContactsContract.Data.DATA9,
+                ContactsContract.Data.DATA10, ContactsContract.Data.DATA11, ContactsContract.Data.DATA12,
+                ContactsContract.Data.DATA13, ContactsContract.Data.DATA14, ContactsContract.Data.DATA15
+            )
+            contentResolver.query(ContactsContract.Data.CONTENT_URI, columns,
+                ContactsContract.Data.CONTACT_ID + "=?", arrayOf(contactId.toString()), null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val values = (1 until cursor.columnCount).mapNotNull { index ->
+                        cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }
+                    }
+                    // Parse explicit text such as "SQN: 29488" or "Zone L32" field by field.
+                    // Do not flatten unrelated contact rows: that can pair a label with the
+                    // wrong value from the next row.
+                    values.forEach(::parseText)
+
+                    // Google Contacts custom fields commonly store the value in DATA1 and
+                    // the custom label (for example SQN or Zone) in DATA3. Support either
+                    // ordering and other DATA columns without assuming the contact's name.
+                    val labels = values.mapIndexedNotNull { index, value ->
+                        val label = value.uppercase(Locale.ROOT).trim().trimEnd(':', '#', '=')
+                        if (label in labelNames) index to label else null
+                    }
+                    for ((labelIndex, label) in labels) {
+                        val candidates = values.withIndex()
+                            .filter { (index, value) ->
+                                index != labelIndex &&
+                                    value.uppercase(Locale.ROOT).trim().trimEnd(':', '#', '=') !in labelNames &&
+                                    value.filter(Char::isDigit) != phoneDigits &&
+                                    value.any(Char::isLetterOrDigit)
+                            }
+                            .sortedBy { (index, _) -> if (index == 0) 0 else index + 1 }
+                        val candidate = candidates.firstOrNull()?.value?.trim()
+                        if (!candidate.isNullOrBlank()) {
+                            if (label == "SQN") contactSqns.add(candidate)
+                            else contactZones.add(candidate)
+                        }
+                    }
+                }
+            }
+
+            if (contactSqns.size > 1 || contactZones.size > 1)
+                return@runCatching ContactIdentity(displayName, null, null, true)
+            if (contactSqns.size == 1 && contactZones.size == 1)
+                pairs.add(Pair(contactSqns.first(), contactZones.first()))
+        }
+
         if (pairs.size > 1) return@runCatching ContactIdentity(displayName, null, null, true)
         val pair = pairs.firstOrNull()
         ContactIdentity(displayName, pair?.first, pair?.second)
