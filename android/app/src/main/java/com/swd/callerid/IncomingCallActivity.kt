@@ -21,6 +21,7 @@ class IncomingCallActivity : Activity() {
         val title = intent.getStringExtra("caller_title") ?: "Macmiil"
         val details = intent.getStringExtra("caller_details") ?: "Xogta macmiilka lama helin."
         val balance = intent.getStringExtra("caller_balance")
+        val direction = intent.getStringExtra("caller_direction") ?: "SOM WATER APP • WICITAAN"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -28,7 +29,7 @@ class IncomingCallActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         root.addView(TextView(this).apply {
-            text = "SOM WATER APP • MACMIIL SOO WACAYA"
+            text = "SOM WATER APP • " + direction
             textSize = 14f
             setTextColor(Color.rgb(23, 105, 170))
             gravity = Gravity.CENTER
