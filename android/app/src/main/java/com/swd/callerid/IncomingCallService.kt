@@ -32,6 +32,7 @@ class IncomingCallService : CallScreeningService() {
 
         val title: String
         val text: String
+        var balanceDisplay: String? = null
         when {
             matches.size == 1 -> {
                 val customer = matches.first()
@@ -50,6 +51,7 @@ class IncomingCallService : CallScreeningService() {
                 val usage = firstText(data, "difference", "Difference", "m3", "M3")
 
                 title = name
+                balanceDisplay = "$ ${money(due)}"
                 text = buildString {
                     append("Tel: $number\n")
                     append("SQN: $sqn • Zone: $zone\n")
@@ -88,6 +90,7 @@ class IncomingCallService : CallScreeningService() {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("caller_title", title)
             putExtra("caller_details", text)
+            putExtra("caller_balance", balanceDisplay)
         }
         val fullScreen = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
