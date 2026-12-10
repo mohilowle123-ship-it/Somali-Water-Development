@@ -27,11 +27,12 @@ jobs:
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
           BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           set +x
           test -n "$SUPABASE_TEST_DB_URL" || { echo "::error::Missing SUPABASE_TEST_DB_URL repository secret."; exit 1; }
-          test -n "${{ secrets.BACKUP_PASSPHRASE }}" || { echo "::error::Missing BACKUP_PASSPHRASE repository secret."; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "::error::Missing BACKUP_PASSPHRASE repository secret."; exit 1; }
           [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Backup run ID must contain digits only."; exit 1; }
           python3 - <<'PY'
           import os
@@ -78,7 +79,7 @@ jobs:
           test -s extracted/schema.sql
           test -s extracted/data.sql
           grep -Fx "project_ref=talceoqilveayzmltprn" extracted/MANIFEST.txt
-          tail -n +3 extracted/MANIFEST.txt | (cd extracted && sha256sum --check)
+          tail -n +3 extracted/MANIFEST.txt | sed 's#  backup/#  #' | (cd extracted && sha256sum --check)
           echo "Encrypted artifact, manifest, and SQL file checks passed."
 
       - name: Create encrypted safety snapshot of the test database
@@ -92,8 +93,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/work" -w /work \
             -e SUPABASE_TEST_DB_URL \
-            postgres:17 \
-            pg_dump --format=custom --no-owner --no-acl --file=/work/test-before-restore.dump "$SUPABASE_TEST_DB_URL"
+            postgres:17 bash -euc 'pg_dump --format=custom --no-owner --no-acl --file=/work/test-before-restore.dump "$SUPABASE_TEST_DB_URL"'
           gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 --output test-before-restore.dump.gpg test-before-restore.dump
           sha256sum test-before-restore.dump.gpg > test-before-restore.sha256
           rm -f test-before-restore.dump
@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           set +x
-          count=$(docker run --rm -e SUPABASE_TEST_DB_URL postgres:17 \
+          count=$(docker run --rm -e SUPABASE_TEST_DB_URL postgres:17 bash -euc '
             psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -Atc "
               SELECT count(*)
               FROM pg_class c
@@ -126,7 +126,8 @@ jobs:
                   'information_schema','auth','storage','extensions','graphql',
                   'graphql_public','realtime','supabase_functions',
                   'supabase_migrations','vault','net','cron','pgmq','pgsodium'
-                );")
+                );"
+          ')
           if [ "$count" != "0" ]; then
             echo "::error::Test database is not empty ($count application tables/views found). No restore was attempted. No existing test data was changed."
             exit 1
@@ -160,8 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           set +x
-          docker run --rm -i -e SUPABASE_TEST_DB_URL postgres:17 \
-            psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          docker run --rm -i -e SUPABASE_TEST_DB_URL postgres:17 bash -euc 'psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1' <<'SQL'
           DO $$
           DECLARE
             r record;
