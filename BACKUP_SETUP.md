@@ -8,6 +8,7 @@ Add these in GitHub → Settings → Secrets and variables → Actions → New r
 
 1. `SUPABASE_DB_URL`: the Supabase Session pooler connection string from the project's Connect panel. Never put this value in source code or chat.
 2. `BACKUP_PASSPHRASE`: a long, unique encryption passphrase. Store it safely in a password manager. Without it, encrypted backups cannot be opened.
+3. `SUPABASE_TEST_DB_URL`: the Session Pooler connection string for the separate test project `fxeayuthqtehypswwtzo` (port `5432`). Never use the production connection string for this secret, and never put the value in source code or chat.
 
 ## What the workflow does
 
@@ -17,7 +18,13 @@ Add these in GitHub → Settings → Secrets and variables → Actions → New r
 - Verifies the SHA-256 checksum, decrypts the archive in the runner, and checks that the archive can be read before uploading.
 - Keeps each encrypted artifact for 30 days.
 
-A successful workflow run confirms the export, encryption, checksum, and in-run decryption/archive-read checks. It does not by itself prove that a restore into another database works.
+A successful backup workflow run confirms the export, encryption, checksum, and in-run decryption/archive-read checks. It does not by itself prove that a restore into another database works.
+
+## Isolated restore verification
+
+The manual workflow `.github/workflows/supabase-restore-test.yml` uses the encrypted backup artifact from a selected successful backup run (default run ID `48513311288`). It is restricted to the separate test project `fxeayuthqtehypswwtzo`: before any restore, it validates the Session Pooler URI's project reference, port, host and database name, and rejects the production project reference. It also creates and uploads an encrypted pre-restore snapshot of the test database, then refuses to continue if application tables/views already exist. The restore runs in one transaction and stops on SQL errors. A post-restore check requires application tables and rows. The workflow never selects production as a restore target.
+
+To run it after the workflow is merged, open GitHub Actions → **Isolated Supabase Restore Test** → **Run workflow**, keep the default backup run ID unless selecting another verified backup, and start the run. The encrypted pre-restore test snapshot is uploaded as a separate 30-day artifact. If the target is not empty, the workflow stops without modifying its existing application data. Do not bypass the target checks or point this workflow at production.
 
 ## Important coverage limits
 
