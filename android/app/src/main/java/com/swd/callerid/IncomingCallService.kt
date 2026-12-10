@@ -62,18 +62,29 @@ class IncomingCallService : CallScreeningService() {
                 val paid = paidLedger?.let { "$ " + money(it) }
                     ?: firstText(data, "paid", "Paid")?.let { "$ " + it } ?: "Lama xaqiijin"
                 val balance = firstText(data, "balance", "WG", "Balance") ?: "Lama xaqiijin"
+                // The web app stores the opening/previous arrears separately as HH/hhAdjustment.
+                // Add that amount to the current outstanding balance; do not alter stored data.
+                val previousArrears = firstText(data, "HH", "hhAdjustment", "hh")
+                val currentBalanceAmount = parseMoney(balance)
+                val previousArrearsAmount = previousArrears?.let { parseMoney(it) }
+                val totalBalance = if (currentBalanceAmount != null && previousArrearsAmount != null)
+                    money(currentBalanceAmount + previousArrearsAmount)
+                else if (currentBalanceAmount == null && previousArrearsAmount != null)
+                    money(previousArrearsAmount)
+                else balance
                 val billed = firstText(data, "invoiceAmount", "billed", "Billed", "Dalac") ?: "Lama hayo"
                 val oldReading = firstText(data, "ah", "AH")
                 val newReading = firstText(data, "ad", "AD")
                 val usage = firstText(data, "difference", "Difference", "m3", "M3")
-                if (balance != "Lama xaqiijin") balanceDisplay = "$ " + balance
+                if (totalBalance != "Lama xaqiijin") balanceDisplay = "$ " + totalBalance
                 body = buildString {
                     append("Tel: " + number + "\nSQN: " + sqn + " • Zone: " + zone + "\n")
                     if (oldReading != null) append("Akhris hore (AH): " + oldReading + "\n")
                     if (newReading != null) append("Akhris dambe (AD): " + newReading + "\n")
                     if (usage != null) append("Farqiga akhriska: " + usage + "\n")
                     append("Dalac: " + billed + " • Paid: " + paid + "\n")
-                    append("Haraaga: " + balance)
+                    if (previousArrears != null) append("Haraa hore (HH): " + previousArrears + "\n")
+                    append("Haraaga guud (Hore + Hadda): " + totalBalance)
                 }
             }
             matches.size > 1 -> {
@@ -229,6 +240,11 @@ class IncomingCallService : CallScreeningService() {
         val sqn = match.groupValues[2].trim()
         if (zone.isBlank() || sqn.isBlank()) return null
         return zone to sqn
+    }
+
+    private fun parseMoney(value: String): Double? {
+        val normalized = value.replace("$", "").replace(",", "").trim()
+        return normalized.toDoubleOrNull()
     }
 
     private fun firstText(data: JSONObject, vararg keys: String): String? {
