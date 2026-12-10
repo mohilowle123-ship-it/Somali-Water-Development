@@ -30,7 +30,7 @@ class IncomingCallService : CallScreeningService() {
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
         val identity = findContactIdentity(number)
         val matches = if (!identity?.sqn.isNullOrBlank() && !identity?.zone.isNullOrBlank() && identity?.ambiguous != true)
-            findCustomersBySqnZone(customers, identity!!.sqn!!, identity.zone!!) else emptyList()
+            findCustomersBySqnZone(customers, identity!!.sqn!!, identity!!.zone!!) else emptyList()
 
         val channelId = "swd_calls"
         val manager = getSystemService(NotificationManager::class.java)
@@ -53,8 +53,8 @@ class IncomingCallService : CallScreeningService() {
             matches.size == 1 -> {
                 val customer = matches.first()
                 val data = customer.optJSONObject("customer_data") ?: JSONObject()
-                val sqn = customer.optString("sqn").ifBlank { firstText(data, "SQN", "sqn") ?: identity.sqn!! }
-                val zone = firstText(data, "zone", "Zone", "zone_name", "Zone Name") ?: identity.zone!!
+                val sqn = customer.optString("sqn").ifBlank { firstText(data, "SQN", "sqn") ?: identity!!.sqn!! }
+                val zone = firstText(data, "zone", "Zone", "zone_name", "Zone Name") ?: identity!!.zone!!
                 val ownerId = customer.optString("owner_id")
                 title = firstText(data, "name", "Name") ?: identity.name ?: "Macmiil"
                 val paidLedger = if (hasUniqueOwnerSqn(customers, ownerId, sqn))
