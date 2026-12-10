@@ -213,17 +213,21 @@ class IncomingCallService : CallScreeningService() {
         ContactIdentity(displayName, pair?.first, pair?.second)
     }.getOrNull()
 
-    // Strictly parse the established "ZONE ~ SQN Name" contact-title format.
-    // Anchoring the pattern prevents ordinary names or phone digits from becoming IDs.
+    // Parse common customer-title conventions used in Android/Google Contacts:
+    // "L32 ~ 29488 Milkille", "D2/9288", "D2 - 9288 Xasan", and "D2 9288".
+    // The pattern is anchored, so arbitrary names or phone digits cannot become IDs.
+    // The customer name after SQN is optional; Zone + SQN are the only identifiers.
     private fun parseSwContactTitle(value: String): Pair<String, String>? {
-        val match = Regex(
-            "^\\s*([A-Z][A-Z0-9._/-]*)\\s*~\\s*(\\d+)\\s+(.+?)\\s*$",
-            RegexOption.IGNORE_CASE
-        ).matchEntire(value) ?: return null
+        val patterns = listOf(
+            Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s*~\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._]*)\\s*/\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._]*)\\s+-\\s+(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s+(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE)
+        )
+        val match = patterns.firstNotNullOfOrNull { it.matchEntire(value) } ?: return null
         val zone = match.groupValues[1].trim()
         val sqn = match.groupValues[2].trim()
-        val customerName = match.groupValues[3].trim()
-        if (zone.isBlank() || sqn.isBlank() || customerName.isBlank()) return null
+        if (zone.isBlank() || sqn.isBlank()) return null
         return zone to sqn
     }
 
