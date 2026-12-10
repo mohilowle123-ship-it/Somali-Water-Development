@@ -82,6 +82,143 @@ jobs:
           tail -n +3 extracted/MANIFEST.txt | sed 's#  backup/#  #' | (cd extracted && sha256sum --check)
           echo "Encrypted artifact, manifest, and SQL file checks passed."
 
+      - name: Prepare exact source row-count checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("incoming-backup/extracted/data.sql").read_text(errors="strict").splitlines()
+          ident = r'(?:"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*)'
+          pattern = re.compile(rf'^COPY\\s+({ident})\\.({ident})\\s+\\(.*\\)\\s+FROM stdin;
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" -w /work \
+            -e SUPABASE_TEST_DB_URL \
+            postgres:17 bash -euc 'pg_dump --format=custom --no-owner --no-acl --file=/work/test-before-restore.dump "$SUPABASE_TEST_DB_URL"'
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 --output test-before-restore.dump.gpg test-before-restore.dump
+          sha256sum test-before-restore.dump.gpg > test-before-restore.sha256
+          rm -f test-before-restore.dump
+
+      - name: Store encrypted pre-restore test snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-db-before-restore-${{ github.run_id }}
+          path: |
+            test-before-restore.dump.gpg
+            test-before-restore.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Require an empty application database on the test target
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          count=$(docker run --rm -i -e SUPABASE_TEST_DB_URL postgres:17 bash -euc 'psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -At' <<'SQL'
+          SELECT count(*)
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind IN ('r','p','v','m')
+            AND n.nspname NOT LIKE 'pg_%'
+            AND n.nspname NOT IN (
+              'information_schema','auth','storage','extensions','graphql',
+              'graphql_public','realtime','supabase_functions',
+              'supabase_migrations','vault','net','cron','pgmq','pgsodium'
+            );
+          SQL
+          )
+          if [ "$count" != "0" ]; then
+            echo "::error::Test database is not empty ($count application tables/views found). No restore was attempted. No existing test data was changed."
+            exit 1
+          fi
+          echo "Test database is empty; safe to proceed."
+
+      - name: Restore roles, schema, and data into the test project only
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/incoming-backup/extracted:/backup:ro" \
+            -e SUPABASE_TEST_DB_URL \
+            postgres:17 bash -euc '
+              psql --single-transaction --set ON_ERROR_STOP=1 \
+                --file /backup/roles.sql \
+                --command "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;" \
+                --file /backup/schema.sql \
+                --command "SET session_replication_role = replica" \
+                --file /backup/data.sql \
+                --dbname "$SUPABASE_TEST_DB_URL"
+            '
+
+      - name: Verify restored application tables and rows
+        shell: bash
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          set +x
+          docker run --rm -e SUPABASE_TEST_DB_URL \
+            -v "$GITHUB_WORKSPACE/incoming-backup/extracted:/backup:ro" \
+            postgres:17 bash -euc 'psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 --file /backup/verify-counts.sql'
+          SELECT 'Exact source row counts match for every table containing backup data.';
+
+
+      - name: Confirm restore test completion
+        run: echo "Isolated database restore and post-restore table/row checks completed. Production was not a restore target."
+)
+
+          def decode_ident(value):
+              if value.startswith('"'):
+                  return value[1:-1].replace('""', '"')
+              return value
+
+          def quote_ident(value):
+              return '"' + value.replace('"', '""') + '"'
+
+          counts = []
+          i = 0
+          while i < len(source):
+              match = pattern.match(source[i])
+              if not match:
+                  i += 1
+                  continue
+              schema, table = map(decode_ident, match.groups())
+              i += 1
+              rows = 0
+              while i < len(source) and source[i] != r'\\.':
+                  rows += 1
+                  i += 1
+              if i >= len(source):
+                  raise SystemExit(f"Unterminated COPY data for {schema}.{table}")
+              counts.append((schema, table, rows))
+              i += 1
+
+          if not counts:
+              raise SystemExit("No COPY table data was found in the selected backup.")
+          sql = ["DO $restore_check$ DECLARE actual bigint; BEGIN"]
+          for schema, table, expected in counts:
+              label = (schema + "." + table).replace("'", "''")
+              sql.append(f"SELECT count(*) INTO actual FROM {quote_ident(schema)}.{quote_ident(table)};")
+              sql.append(f"IF actual <> {expected} THEN RAISE EXCEPTION 'Row count mismatch for {label}: expected {expected}, got %', actual; END IF;")
+          sql.append("END $restore_check$;")
+          Path("incoming-backup/extracted/verify-counts.sql").write_text("\\n".join(sql) + "\\n")
+          print(f"Prepared exact row-count checks for {len(counts)} tables.")
+          PY
+
       - name: Create encrypted safety snapshot of the test database
         shell: bash
         env:
