@@ -57,8 +57,8 @@ class IncomingCallService : CallScreeningService() {
                     if (previousReading != null) append("Akhris hore (AH): $previousReading\n")
                     if (latestReading != null) append("Akhris dambe (AD): $latestReading\n")
                     if (usage != null) append("Farqiga akhriska: $usage\n")
-                    append("Dalac: $ \${money(charge)} • La bixiyey: $ \${money(paid)}\n")
-                    append("Haraaga lagu leeyahay: $ \${money(due)}")
+                    append("Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)}\n")
+                    append("Haraaga lagu leeyahay: $ ${money(due)}")
                 }
             }
             matches.size > 1 -> {
@@ -72,15 +72,15 @@ class IncomingCallService : CallScreeningService() {
                 title = contactName ?: "Lambar ay wadaagaan macaamiil"
                 text = buildString {
                     append("Tel: $number\n")
-                    append("Lambarkan waxaa ku xiran \${matches.size} diiwaan. Hubi SQN/Zone ka hor intaadan dooran macmiilka.\n")
+                    append("Lambarkan waxaa ku xiran ${matches.size} diiwaan. Hubi SQN/Zone ka hor intaadan dooran macmiilka.\n")
                     append(details.joinToString("\n"))
-                    if (matches.size > 4) append("\nIyo \${matches.size - 4} diiwaan oo kale.")
+                    if (matches.size > 4) append("\nIyo ${matches.size - 4} diiwaan oo kale.")
                     append("\nLacagaha si ula kac ah looma muujinayo ilaa macmiilka saxda ah la kala saaro.")
                 }
             }
             else -> {
                 title = contactName ?: "Macmiil lama aqoonsan"
-                text = "Tel: $number\n\${if (contactName != null) "Magaca laga helay Contacts-ka telefoonka. " else ""}Macmiilkan lagama helin xogta SOM WATER APP."
+                text = "Tel: $number\n${if (contactName != null) "Magaca laga helay Contacts-ka telefoonka. " else ""}Macmiilkan lagama helin xogta SOM WATER APP."
             }
         }
 
