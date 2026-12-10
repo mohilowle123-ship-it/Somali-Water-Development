@@ -145,7 +145,18 @@ class IncomingCallService : CallScreeningService() {
                 zonePattern.findAll(value).forEach { contactZones.add(it.groupValues[1].trim()) }
             }
 
-            if (!name.isNullOrBlank()) parseText(name)
+            if (!name.isNullOrBlank()) {
+                parseText(name)
+                // SWD Contacts convention used for all customers:
+                // "ZONE ~ SQN Customer Name" (example: "L32 ~ 29488 Milkille").
+                // Read the two identifiers from the contact title, never from the
+                // app's saved phone number or the person's display name.
+                val titleIdentity = parseSwContactTitle(name)
+                if (titleIdentity != null) {
+                    contactZones.add(titleIdentity.first)
+                    contactSqns.add(titleIdentity.second)
+                }
+            }
 
             val columns = arrayOf(
                 ContactsContract.Data.MIMETYPE,
@@ -201,6 +212,20 @@ class IncomingCallService : CallScreeningService() {
         val pair = pairs.firstOrNull()
         ContactIdentity(displayName, pair?.first, pair?.second)
     }.getOrNull()
+
+    // Strictly parse the established "ZONE ~ SQN Name" contact-title format.
+    // Anchoring the pattern prevents ordinary names or phone digits from becoming IDs.
+    private fun parseSwContactTitle(value: String): Pair<String, String>? {
+        val match = Regex(
+            "^\\s*([A-Z][A-Z0-9._/-]*)\\s*~\\s*(\\d+)\\s+(.+?)\\s*$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(value) ?: return null
+        val zone = match.groupValues[1].trim()
+        val sqn = match.groupValues[2].trim()
+        val customerName = match.groupValues[3].trim()
+        if (zone.isBlank() || sqn.isBlank() || customerName.isBlank()) return null
+        return zone to sqn
+    }
 
     private fun firstText(data: JSONObject, vararg keys: String): String? {
         for (key in keys) {
