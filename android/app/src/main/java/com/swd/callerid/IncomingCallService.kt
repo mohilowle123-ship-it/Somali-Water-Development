@@ -226,7 +226,7 @@ class IncomingCallService : CallScreeningService() {
 
     // Parse common customer-title conventions used in Android/Google Contacts:
     // "L32 ~ 29488 Milkille", "D2/9288", "D2 - 9288 Xasan", "D2 9288",
-    // and the reverse order "10536/G36" (SQN/Zone).
+    // and reverse orders "10536/G36" (SQN/Zone) and "9270 L30" (SQN Zone).
     // The patterns are anchored so arbitrary names or phone digits cannot become IDs.
     // The customer name after the identifiers is optional; Zone + SQN are the only identifiers.
     private fun parseSwContactTitle(value: String): Pair<String, String>? {
@@ -240,6 +240,18 @@ class IncomingCallService : CallScreeningService() {
         if (sqnZoneMatch != null) {
             val sqn = sqnZoneMatch.groupValues[1].trim()
             val zone = sqnZoneMatch.groupValues[2].trim()
+            if (zone.isNotBlank() && sqn.isNotBlank()) return zone to sqn
+        }
+
+        // Also accept SQN followed by a space and Zone, e.g. "9270 L30".
+        val sqnZoneSpacePattern = Regex(
+            "^\\\\s*(\\\\d+)\\\\s+([A-Z][A-Z0-9._-]*)(?:\\\\s+.+?)?\\\\s*$",
+            RegexOption.IGNORE_CASE
+        )
+        val sqnZoneSpaceMatch = sqnZoneSpacePattern.matchEntire(value)
+        if (sqnZoneSpaceMatch != null) {
+            val sqn = sqnZoneSpaceMatch.groupValues[1].trim()
+            val zone = sqnZoneSpaceMatch.groupValues[2].trim()
             if (zone.isNotBlank() && sqn.isNotBlank()) return zone to sqn
         }
 
