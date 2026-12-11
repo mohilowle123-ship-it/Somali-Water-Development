@@ -7,103 +7,318 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.os.Build
+import android.net.Uri
+import android.provider.ContactsContract
+import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
 class IncomingCallService : CallScreeningService() {
+    private data class ContactIdentity(val name: String?, val sqn: String?, val zone: String?, val ambiguous: Boolean = false)
+
     override fun onScreenCall(details: Call.Details) {
         val number = details.handle?.schemeSpecificPart.orEmpty()
-        val response = CallResponse.Builder().setDisallowCall(false).setRejectCall(false).setSkipCallLog(false).setSkipNotification(false).build()
-        respondToCall(details, response)
+        val incoming = details.callDirection == Call.Details.DIRECTION_INCOMING
+        if (incoming) {
+            respondToCall(details, CallResponse.Builder().setDisallowCall(false).setRejectCall(false)
+                .setSkipCallLog(false).setSkipNotification(false).build())
+        }
         if (number.isBlank()) return
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
-        val matches = findCustomersByPhone(customers, number)
-        if (matches.isEmpty()) return
+        val identity = findContactIdentity(number)
+        val matches = if (!identity?.sqn.isNullOrBlank() && !identity?.zone.isNullOrBlank() && identity?.ambiguous != true)
+            findCustomersBySqnZone(customers, identity!!.sqn!!, identity!!.zone!!) else emptyList()
 
         val channelId = "swd_calls"
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "SWD wicitaannada", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel(channelId, "SWD wicitaannada", NotificationManager.IMPORTANCE_HIGH))
 
+        val direction = if (incoming) "MACMIILKA AYAA KU SOO WACAYA" else "ADIGA AYAAD MACMIILKA WACAYSAA"
+        var balanceDisplay: String? = null
         val title: String
-        val text: String
-        if (matches.size == 1) {
-            val customer = matches.first()
-            val data = customer.optJSONObject("customer_data") ?: JSONObject()
-            val sqn = customer.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
-            val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
-            val ownerId = customer.optString("owner_id")
-            val due = data.optDouble("balance", data.optDouble("WG", 0.0))
-            val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
-            val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn)
-            val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
-            title = name
-            text = "Tel: $number • SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)} • Haraa: $ ${money(due)}"
-        } else {
-            val sqns = matches.map { row ->
-                val data = row.optJSONObject("customer_data") ?: JSONObject()
-                row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
-            }.filter { it.isNotBlank() }.distinct().joinToString(" / ")
-            val names = matches.map { row ->
-                val data = row.optJSONObject("customer_data") ?: JSONObject()
-                data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
-            }.distinct().take(3).joinToString(" / ")
-            title = if (names.isBlank()) "Macmiil (lambar wadaag ah)" else names
-            text = "Tel: $number • SQN: $sqns • Diiwaanno badan ayaa lambarkan wadaaga; hubi Zone-ka."
+        val body: String
+        when {
+            identity?.ambiguous == true -> {
+                title = identity.name ?: "Contact-yo is khilaafsan"
+                body = "Tel: " + number + "\nSQN/Zone kala duwan ayaa laga helay Contacts-ka. Xogta lacagta lama muujinayo."
+            }
+            identity?.sqn.isNullOrBlank() || identity?.zone.isNullOrBlank() -> {
+                title = identity?.name ?: "Macmiil lama aqoonsan"
+                body = "Macmiilka ayaa ku soo wacaya\nTel: " + number + "\nSQN ama Zone lagama helin Contact-ka. Magaca iyo lambarka app-ka looma adeegsan aqoonsi ahaan. Xogta lacagta lama muujinayo."
+            }
+            matches.size == 1 -> {
+                val customer = matches.first()
+                val data = customer.optJSONObject("customer_data") ?: JSONObject()
+                val sqn = customer.optString("sqn").ifBlank { firstText(data, "SQN", "sqn") ?: identity!!.sqn!! }
+                val zone = firstText(data, "zone", "Zone", "zone_name", "Zone Name") ?: identity!!.zone!!
+                val ownerId = customer.optString("owner_id")
+                title = firstText(data, "name", "Name") ?: identity.name ?: "Macmiil"
+                val paidLedger = if (hasUniqueOwnerSqn(customers, ownerId, sqn))
+                    sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn) else null
+                val paid = paidLedger?.let { "$ " + money(it) }
+                    ?: firstText(data, "paid", "Paid")?.let { "$ " + it } ?: "Lama xaqiijin"
+                val balance = firstText(data, "balance", "WG", "Balance") ?: "Lama xaqiijin"
+                // The web app stores the opening/previous arrears separately as HH/hhAdjustment.
+                // Add that amount to the current outstanding balance; do not alter stored data.
+                val previousArrears = firstText(data, "HH", "hhAdjustment", "hh")
+                val currentBalanceAmount = parseMoney(balance)
+                val previousArrearsAmount = previousArrears?.let { parseMoney(it) }
+                val totalBalance = if (currentBalanceAmount != null && previousArrearsAmount != null)
+                    money(currentBalanceAmount + previousArrearsAmount)
+                else if (currentBalanceAmount == null && previousArrearsAmount != null)
+                    money(previousArrearsAmount)
+                else balance
+                val billed = firstText(data, "invoiceAmount", "billed", "Billed", "Dalac") ?: "Lama hayo"
+                val oldReading = firstText(data, "ah", "AH")
+                val newReading = firstText(data, "ad", "AD")
+                val usage = firstText(data, "difference", "Difference", "m3", "M3")
+                if (totalBalance != "Lama xaqiijin") balanceDisplay = "$ " + totalBalance
+                body = buildString {
+                    append("Tel: " + number + "\nSQN: " + sqn + " • Zone: " + zone + "\n")
+                    if (oldReading != null) append("Akhris hore (AH): " + oldReading + "\n")
+                    if (newReading != null) append("Akhris dambe (AD): " + newReading + "\n")
+                    if (usage != null) append("Farqiga akhriska: " + usage + "\n")
+                    append("Dalac: " + billed + " • Paid: " + paid + "\n")
+                    if (previousArrears != null) append("Haraa hore (HH): " + previousArrears + "\n")
+                    append("Haraaga guud (Hore + Hadda): " + totalBalance)
+                }
+            }
+            matches.size > 1 -> {
+                title = identity?.name ?: "Aqoonsi aan gaar ahayn"
+                body = "Tel: " + number + "\nSQN: " + identity?.sqn + " • Zone: " + identity?.zone +
+                    "\nDiiwaanno badan ayaa leh SQN iyo Zone-kan. Lacagaha lama muujinayo."
+            }
+            else -> {
+                title = identity?.name ?: "Macmiil lama helin"
+                body = "Tel: " + number + "\nSQN: " + (identity?.sqn ?: "—") + " • Zone: " + (identity?.zone ?: "—") +
+                    "\nSQN iyo Zone-kan lagama helin SOM WATER APP. Lacagaha lama muujinayo."
+            }
         }
 
         val detailIntent = android.content.Intent(this, IncomingCallActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("caller_title", title)
-            putExtra("caller_details", text)
+            putExtra("caller_details", body)
+            putExtra("caller_balance", balanceDisplay)
+            putExtra("caller_direction", direction)
         }
-        val fullScreen = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
+        val requestCode = (number + direction).hashCode()
+        val pending = android.app.PendingIntent.getActivity(this, requestCode, detailIntent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        notification.setSmallIcon(android.R.drawable.sym_call_incoming)
-            .setCategory(Notification.CATEGORY_CALL)
-            .setPriority(Notification.PRIORITY_MAX)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(fullScreen)
-            .setFullScreenIntent(fullScreen, true)
-            .setAutoCancel(true)
-        manager.notify(number.hashCode(), notification.build())
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
+        builder.setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setCategory(Notification.CATEGORY_CALL).setPriority(Notification.PRIORITY_MAX)
+            .setContentTitle(title).setContentText(direction + " • " + body.replace('\n', ' '))
+            .setStyle(Notification.BigTextStyle().bigText(direction + "\n" + body))
+            .setContentIntent(pending).setFullScreenIntent(pending, true).setAutoCancel(true)
+        manager.notify(requestCode, builder.build())
     }
 
-    // Match incoming numbers against customer phone fields, including records
-    // created by other collectors when the signed-in account is a superadmin.
-    private fun findCustomersByPhone(json: String, incoming: String): List<JSONObject> = runCatching {
-        val target = normalizePhone(incoming)
-        if (target.length < 7) return@runCatching emptyList()
+    // Google/Gmail-synced contacts are exposed through Android's Contacts provider.
+    // Read all contact data fields because SQN/Zone may be in name, company, notes, or custom fields.
+    private fun findContactIdentity(number: String): ContactIdentity? = runCatching {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            return@runCatching null
+
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        val contacts = linkedMapOf<Long, String?>()
+        contentResolver.query(uri,
+            arrayOf(ContactsContract.PhoneLookup.CONTACT_ID, ContactsContract.PhoneLookup.DISPLAY_NAME),
+            null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(ContactsContract.PhoneLookup.CONTACT_ID)
+            val nameColumn = cursor.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (idColumn >= 0) {
+                    contacts[cursor.getLong(idColumn)] =
+                        if (nameColumn >= 0) cursor.getString(nameColumn) else null
+                }
+            }
+        }
+        if (contacts.isEmpty()) return@runCatching null
+
+        val pairs = linkedSetOf<Pair<String, String>>()
+        var displayName: String? = contacts.values.firstOrNull { !it.isNullOrBlank() }
+        val sqnPattern = Regex("(?i)\\bSQN\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
+        val zonePattern = Regex("(?i)\\b(?:ZONE|ZN)\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
+        val labelNames = setOf("SQN", "ZONE", "ZN")
+        val phoneDigits = number.filter(Char::isDigit)
+
+        for ((contactId, name) in contacts) {
+            val contactSqns = linkedSetOf<String>()
+            val contactZones = linkedSetOf<String>()
+
+            fun parseText(value: String) {
+                sqnPattern.findAll(value).forEach { contactSqns.add(it.groupValues[1].trim()) }
+                zonePattern.findAll(value).forEach { contactZones.add(it.groupValues[1].trim()) }
+            }
+
+            if (!name.isNullOrBlank()) {
+                parseText(name)
+                // SWD Contacts convention used for all customers:
+                // "ZONE ~ SQN Customer Name" (example: "L32 ~ 29488 Milkille").
+                // Read the two identifiers from the contact title, never from the
+                // app's saved phone number or the person's display name.
+                val titleIdentity = parseSwContactTitle(name)
+                if (titleIdentity != null) {
+                    contactZones.add(titleIdentity.first)
+                    contactSqns.add(titleIdentity.second)
+                }
+            }
+
+            val columns = arrayOf(
+                ContactsContract.Data.MIMETYPE,
+                ContactsContract.Data.DATA1, ContactsContract.Data.DATA2, ContactsContract.Data.DATA3,
+                ContactsContract.Data.DATA4, ContactsContract.Data.DATA5, ContactsContract.Data.DATA6,
+                ContactsContract.Data.DATA7, ContactsContract.Data.DATA8, ContactsContract.Data.DATA9,
+                ContactsContract.Data.DATA10, ContactsContract.Data.DATA11, ContactsContract.Data.DATA12,
+                ContactsContract.Data.DATA13, ContactsContract.Data.DATA14, ContactsContract.Data.DATA15
+            )
+            contentResolver.query(ContactsContract.Data.CONTENT_URI, columns,
+                ContactsContract.Data.CONTACT_ID + "=?", arrayOf(contactId.toString()), null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val values = (1 until cursor.columnCount).mapNotNull { index ->
+                        cursor.getString(index)?.trim()?.takeIf { it.isNotBlank() }
+                    }
+                    // Parse explicit text such as "SQN: 29488" or "Zone L32" field by field.
+                    // Do not flatten unrelated contact rows: that can pair a label with the
+                    // wrong value from the next row.
+                    values.forEach(::parseText)
+
+                    // Google Contacts custom fields commonly store the value in DATA1 and
+                    // the custom label (for example SQN or Zone) in DATA3. Support either
+                    // ordering and other DATA columns without assuming the contact's name.
+                    val labels = values.mapIndexedNotNull { index, value ->
+                        val label = value.uppercase(Locale.ROOT).trim().trimEnd(':', '#', '=')
+                        if (label in labelNames) index to label else null
+                    }
+                    for ((labelIndex, label) in labels) {
+                        val candidates = values.withIndex()
+                            .filter { (index, value) ->
+                                index != labelIndex &&
+                                    value.uppercase(Locale.ROOT).trim().trimEnd(':', '#', '=') !in labelNames &&
+                                    value.filter(Char::isDigit) != phoneDigits &&
+                                    value.any(Char::isLetterOrDigit)
+                            }
+                            .sortedBy { (index, _) -> if (index == 0) 0 else index + 1 }
+                        val candidate = candidates.firstOrNull()?.value?.trim()
+                        if (!candidate.isNullOrBlank()) {
+                            if (label == "SQN") contactSqns.add(candidate)
+                            else contactZones.add(candidate)
+                        }
+                    }
+                }
+            }
+
+            if (contactSqns.size > 1 || contactZones.size > 1)
+                return@runCatching ContactIdentity(displayName, null, null, true)
+            if (contactSqns.size == 1 && contactZones.size == 1)
+                pairs.add(Pair(contactSqns.first(), contactZones.first()))
+        }
+
+        if (pairs.size > 1) return@runCatching ContactIdentity(displayName, null, null, true)
+        val pair = pairs.firstOrNull()
+        ContactIdentity(displayName, pair?.first, pair?.second)
+    }.getOrNull()
+
+    // Parse common customer-title conventions used in Android/Google Contacts:
+    // "L32 ~ 29488 Milkille", "D2/9288", "D2 - 9288 Xasan", "D2 9288",
+    // and reverse orders "10536/G36" (SQN/Zone) and "9270 L30" (SQN Zone).
+    // The patterns are anchored so arbitrary names or phone digits cannot become IDs.
+    // The customer name after the identifiers is optional; Zone + SQN are the only identifiers.
+    private fun parseSwContactTitle(value: String): Pair<String, String>? {
+        // Some collectors save contacts as SQN/Zone rather than Zone/SQN.
+        // Convert that form to the same (zone, sqn) pair used by the matcher.
+        val sqnZonePattern = Regex(
+            "^\\s*(\\d+)\\s*/\\s*([A-Z][A-Z0-9._-]*)(?:\\s+.+?)?\\s*$",
+            RegexOption.IGNORE_CASE
+        )
+        val sqnZoneMatch = sqnZonePattern.matchEntire(value)
+        if (sqnZoneMatch != null) {
+            val sqn = sqnZoneMatch.groupValues[1].trim()
+            val zone = sqnZoneMatch.groupValues[2].trim()
+            if (zone.isNotBlank() && sqn.isNotBlank()) return zone to sqn
+        }
+
+        // Also accept SQN followed by a space and Zone, e.g. "9270 L30".
+        val sqnZoneSpacePattern = Regex(
+            """^\s*(\d+)\s+([A-Z][A-Z0-9._-]*)(?:\s+.+?)?\s*$""",
+            RegexOption.IGNORE_CASE
+        )
+        val sqnZoneSpaceMatch = sqnZoneSpacePattern.matchEntire(value)
+        if (sqnZoneSpaceMatch != null) {
+            val sqn = sqnZoneSpaceMatch.groupValues[1].trim()
+            val zone = sqnZoneSpaceMatch.groupValues[2].trim()
+            if (zone.isNotBlank() && sqn.isNotBlank()) return zone to sqn
+        }
+
+        val patterns = listOf(
+            Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s*~\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._]*)\\s*/\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._]*)\\s+-\\s+(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
+            Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s+(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE)
+        )
+        val match = patterns.firstNotNullOfOrNull { it.matchEntire(value) } ?: return null
+        val zone = match.groupValues[1].trim()
+        val sqn = match.groupValues[2].trim()
+        if (zone.isBlank() || sqn.isBlank()) return null
+        return zone to sqn
+    }
+
+    private fun parseMoney(value: String): Double? {
+        val normalized = value.replace("$", "").replace(",", "").trim()
+        return normalized.toDoubleOrNull()
+    }
+
+    private fun firstText(data: JSONObject, vararg keys: String): String? {
+        for (key in keys) {
+            if (data.isNull(key)) continue
+            val value = data.optString(key).trim()
+            if (value.isNotEmpty() && value != "null") return value
+        }
+        return null
+    }
+
+    // SQN + Zone from the phone contact are the only customer matching keys.
+    private fun findCustomersBySqnZone(json: String, contactSqn: String, contactZone: String): List<JSONObject> = runCatching {
         val arr = JSONArray(json)
-        val matches = mutableListOf<JSONObject>()
+        val result = mutableListOf<JSONObject>()
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
             val data = row.optJSONObject("customer_data") ?: JSONObject()
-            val rawPhone = sequenceOf("tel", "phone", "mobile", "telephone", "Tel", "Phone", "Mobile", "Telephone")
-                .map { key -> data.optString(key).trim() }
-                .firstOrNull { it.isNotBlank() } ?: continue
-            val saved = normalizePhone(rawPhone)
-            val same = if (target.length >= 9 && saved.length >= 9) target.takeLast(9) == saved.takeLast(9) else target == saved
-            if (same) matches.add(row)
+            val sqn = row.optString("sqn").ifBlank { firstText(data, "SQN", "sqn") ?: "" }
+            val zone = firstText(data, "zone", "Zone", "zone_name", "Zone Name") ?: ""
+            if (normalizeSqn(sqn) == normalizeSqn(contactSqn) && normalizeZone(zone) == normalizeZone(contactZone)) result.add(row)
         }
-        matches
+        result
     }.getOrElse { emptyList() }
 
-    private fun normalizePhone(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun hasUniqueOwnerSqn(json: String, ownerId: String, sqn: String): Boolean = runCatching {
+        if (ownerId.isBlank()) return@runCatching false
+        val arr = JSONArray(json)
+        var count = 0
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            val data = row.optJSONObject("customer_data") ?: JSONObject()
+            val rowSqn = row.optString("sqn").ifBlank { firstText(data, "SQN", "sqn") ?: "" }
+            if (row.optString("owner_id") == ownerId && normalizeSqn(rowSqn) == normalizeSqn(sqn)) count++
+        }
+        count == 1
+    }.getOrDefault(false)
 
     private fun sumActivePayments(json: String, ownerId: String, sqn: String): Double? = runCatching {
+        if (ownerId.isBlank()) return@runCatching null
         val arr = JSONArray(json)
         var total = 0.0
         var found = false
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
-            val sameOwner = ownerId.isBlank() || row.optString("customer_owner_id") == ownerId
-            if (sameOwner && normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) && !row.optBoolean("cancelled", false)) {
+            if (row.optString("customer_owner_id") == ownerId &&
+                normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) &&
+                !row.optBoolean("cancelled", false)) {
                 total += row.optDouble("amount", 0.0)
                 found = true
             }
@@ -111,6 +326,7 @@ class IncomingCallService : CallScreeningService() {
         if (found) total else null
     }.getOrNull()
 
-    private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun normalizeSqn(value: String): String = value.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit).trimStart('0')
+    private fun normalizeZone(value: String): String = value.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit)
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 }
