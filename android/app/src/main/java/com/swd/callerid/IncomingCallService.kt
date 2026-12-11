@@ -245,7 +245,7 @@ class IncomingCallService : CallScreeningService() {
 
         // Also accept SQN followed by a space and Zone, e.g. "9270 L30".
         val sqnZoneSpacePattern = Regex(
-            "^\\\\s*(\\\\d+)\\\\s+([A-Z][A-Z0-9._-]*)(?:\\\\s+.+?)?\\\\s*$",
+            "^\s*(\d+)\s+([A-Z][A-Z0-9._-]*)(?:\s+.+?)?\s*$",
             RegexOption.IGNORE_CASE
         )
         val sqnZoneSpaceMatch = sqnZoneSpacePattern.matchEntire(value)
