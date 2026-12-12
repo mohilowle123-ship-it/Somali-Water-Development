@@ -176,9 +176,9 @@ class IncomingCallService : CallScreeningService() {
 
         val pairs = linkedSetOf<Pair<String, String>>()
         var displayName: String? = contacts.values.firstOrNull { !it.isNullOrBlank() }
-        val sqnPattern = Regex("(?i)\\bSQN\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
+        val sqnPattern = Regex("(?i)\\b(?:SQN|ID)\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
         val zonePattern = Regex("(?i)\\b(?:ZONE|ZN)\\s*[:#=\\-]?\\s*([A-Z0-9][A-Z0-9._/\\-]*)")
-        val labelNames = setOf("SQN", "ZONE", "ZN")
+        val labelNames = setOf("SQN", "ID", "ZONE", "ZN")
         val phoneDigits = number.filter(Char::isDigit)
 
         for ((contactId, name) in contacts) {
@@ -240,7 +240,7 @@ class IncomingCallService : CallScreeningService() {
                             .sortedBy { (index, _) -> if (index == 0) 0 else index + 1 }
                         val candidate = candidates.firstOrNull()?.value?.trim()
                         if (!candidate.isNullOrBlank()) {
-                            if (label == "SQN") contactSqns.add(candidate)
+                            if (label == "SQN" || label == "ID") contactSqns.add(candidate)
                             else contactZones.add(candidate)
                         }
                     }
@@ -290,6 +290,8 @@ class IncomingCallService : CallScreeningService() {
         }
 
         val patterns = listOf(
+            // Explicit label form used in some contacts: "G22 ID 43429".
+            Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s+ID\\s*[:#=\\-]?\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
             Regex("^\\s*([A-Z][A-Z0-9._-]*)\\s*~\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
             Regex("^\\s*([A-Z][A-Z0-9._]*)\\s*/\\s*(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
             Regex("^\\s*([A-Z][A-Z0-9._]*)\\s+-\\s+(\\d+)(?:\\s+.+?)?\\s*$", RegexOption.IGNORE_CASE),
