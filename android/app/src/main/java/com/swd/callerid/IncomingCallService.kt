@@ -112,12 +112,12 @@ class IncomingCallService : CallScreeningService() {
                 val remainingText = String.format(Locale.US, "%.2f", remaining)
                 balanceDisplay = "$ " + remainingText
                 body = buildString {
-                    append("Tel: " + number + "\\nSQN: " + sqn + " • Zone: " + zone + "\\n")
-                    if (oldReading != null) append("Akhris hore (AH): " + oldReading + "\\n")
-                    if (newReading != null) append("Akhris dambe (AD): " + newReading + "\\n")
-                    append("Lacag cusub: $ " + billed + " • La bixiyey: $ " + paidText + "\\n")
-                    append("Haraa hore (HH): $ " + previousText + "\\n")
-                    append("Wadarta (HH + Lacag cusub): $ " + totalText + "\\n")
+                    append("Tel: " + number + "\nSQN: " + sqn + " • Zone: " + zone + "\n")
+                    if (oldReading != null) append("Akhris hore (AH): " + oldReading + "\n")
+                    if (newReading != null) append("Akhris dambe (AD): " + newReading + "\n")
+                    append("Lacag cusub: $ " + billed + " • La bixiyey: $ " + paidText + "\n")
+                    append("Haraa hore (HH): $ " + previousText + "\n")
+                    append("Wadarta (HH + Lacag cusub): $ " + totalText + "\n")
                     append("Haraaga hadda: $ " + remainingText)
                 }
             }
