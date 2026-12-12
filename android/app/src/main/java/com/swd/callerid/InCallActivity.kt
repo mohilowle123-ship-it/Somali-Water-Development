@@ -88,11 +88,12 @@ class InCallActivity : Activity() {
         renderCall()
     }
 
+    @Suppress("DEPRECATION")
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(ACTION_CALL_UPDATED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(callReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(callReceiver, filter)
+        else registerReceiver(callReceiver, filter)
     }
 
     override fun onStop() {
