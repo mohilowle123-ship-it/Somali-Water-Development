@@ -6,11 +6,11 @@ android {
     namespace 'com.swd.callerid'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.swd.callerid'
+        applicationId 'com.swd.callerid.newapp'
         minSdk 29
         targetSdk 35
-        versionCode 9
-        versionName '1.8'
+        versionCode 10
+        versionName '1.8.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
