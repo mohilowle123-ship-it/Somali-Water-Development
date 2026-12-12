@@ -291,7 +291,7 @@ class InCallActivity : Activity() {
                 payment.optString("payment_date").ifBlank { payment.optString("createdAt") }
             }.take(10)
             if (generationStart.isNotBlank() && (date.isBlank() || date < generationStart)) continue
-            total += payment.optDouble("amount", 0.0)
+            total += numberValue(payment, "amount") ?: 0.0
         }
         return moneyRound(total)
     }
