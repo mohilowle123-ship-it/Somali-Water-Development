@@ -67,7 +67,7 @@ class IncomingCallService : CallScreeningService() {
             val details = mutableListOf("Tel: $number", "SQN: $sqn")
             if (zone.isNotBlank()) details.add("Zone: $zone")
             details.add("AH: ${ah?.let { meter(it) } ?: "—"} • AD: ${ad?.let { meter(it) } ?: "—"}")
-            details.add("FARQIGA MITIR-KUBKA: ${meter(difference)} m³")
+            details.add("FARQI: ${meter(difference)} m³")
             details.add("RATE: $1.70 / m³")
             details.add("LACAG CUSUB: $ ${money(charge)}")
             details.add("HH / Haraa hore: $ ${money(previousBalance)}")
