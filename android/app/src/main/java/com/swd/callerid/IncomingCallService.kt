@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.os.Build
+import android.app.role.RoleManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -17,6 +18,10 @@ class IncomingCallService : CallScreeningService() {
         val response = CallResponse.Builder().setDisallowCall(false).setRejectCall(false).setSkipCallLog(false).setSkipNotification(false).build()
         respondToCall(details, response)
         if (number.isBlank()) return
+        if (Build.VERSION.SDK_INT >= 29) {
+            val roles = getSystemService(RoleManager::class.java)
+            if (roles != null && roles.isRoleHeld(RoleManager.ROLE_DIALER)) return
+        }
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
@@ -35,12 +40,11 @@ class IncomingCallService : CallScreeningService() {
             val sqn = customer.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
             val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
             val ownerId = customer.optString("owner_id")
-            val due = data.optDouble("balance", data.optDouble("WG", 0.0))
             val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
             val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn)
             val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
             title = name
-            text = "Tel: $number • SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)} • Haraa: $ ${money(due)}"
+            text = "Tel: $number • SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)}"
         } else {
             val sqns = matches.map { row ->
                 val data = row.optJSONObject("customer_data") ?: JSONObject()
