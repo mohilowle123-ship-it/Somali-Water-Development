@@ -30,8 +30,16 @@ class IncomingCallService : CallScreeningService() {
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
         val identity = findContactIdentity(number)
-        val matches = if (!identity?.sqn.isNullOrBlank() && !identity?.zone.isNullOrBlank() && identity?.ambiguous != true)
-            findCustomersBySqnZone(customers, identity!!.sqn!!, identity!!.zone!!) else emptyList()
+        val hasExactContactIdentity = !identity?.sqn.isNullOrBlank() &&
+            !identity?.zone.isNullOrBlank() && identity?.ambiguous != true
+        // Primary match: the exact SQN + Zone saved in the contact label/custom fields.
+        // Phone fallback is used only when the contact has no usable SQN + Zone.
+        // Conflicting contact identifiers are never bypassed with a phone-number guess.
+        val matches = when {
+            identity?.ambiguous == true -> emptyList()
+            hasExactContactIdentity -> findCustomersBySqnZone(customers, identity!!.sqn!!, identity!!.zone!!)
+            else -> findCustomersByPhone(customers, number)
+        }
         // Stay silent for unknown, ambiguous, or non-unique customers.
         if (matches.size != 1) return
 
@@ -316,7 +324,35 @@ class IncomingCallService : CallScreeningService() {
         return null
     }
 
-    // SQN + Zone from the phone contact are the only customer matching keys.
+    // Use the app's authenticated, RLS-filtered customer cache only.
+    // Normalize Somalia local (0...) and international (+252...) formats before matching.
+    private fun normalizePhone(value: String): String {
+        val digits = value.filter(Char::isDigit)
+        return when {
+            digits.startsWith("252") -> digits.drop(3).trimStart('0')
+            digits.startsWith("0") -> digits.drop(1)
+            else -> digits
+        }
+    }
+
+    // Phone fallback is deliberately unique-only. If two customers (including customers
+    // visible to an Admin across collectors) share a number, return both and stay silent.
+    private fun findCustomersByPhone(json: String, phone: String): List<JSONObject> = runCatching {
+        val wanted = normalizePhone(phone)
+        if (wanted.isBlank()) return@runCatching emptyList()
+        val arr = JSONArray(json)
+        val result = mutableListOf<JSONObject>()
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            val data = row.optJSONObject("customer_data") ?: JSONObject()
+            val candidates = listOf("tel", "phone", "mobile", "phoneNumber", "telephone")
+                .mapNotNull { key -> firstText(data, key) }
+            if (candidates.any { normalizePhone(it) == wanted }) result.add(row)
+        }
+        result
+    }.getOrElse { emptyList() }
+
+    // SQN + Zone from the phone contact are the primary customer matching keys.
     private fun findCustomersBySqnZone(json: String, contactSqn: String, contactZone: String): List<JSONObject> = runCatching {
         val arr = JSONArray(json)
         val result = mutableListOf<JSONObject>()

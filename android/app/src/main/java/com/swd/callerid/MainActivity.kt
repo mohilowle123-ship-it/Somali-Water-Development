@@ -469,7 +469,7 @@ class MainActivity : Activity() {
         // Active superadmins receive all customer rows through the dedicated SELECT RLS policy;
         // regular collectors continue to receive only their own rows.
         val rows = requestAllArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,customer_data&order=sqn.asc", token)
-        val payments = requestAllArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled&cancelled=eq.false&order=payment_date.desc,created_at.desc", token)
+        val payments = requestAllArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled,payment_date,created_at&cancelled=eq.false&order=payment_date.desc,created_at.desc", token)
         prefs.edit()
             .putString("customers_json",rows.toString())
             .putString("payments_json",payments.toString())
