@@ -178,10 +178,7 @@ class InCallActivity : Activity() {
                 "Wadarta Haraaga" to ("$" + money(customer.totalDue)),
                 "La bixiyey" to ("$" + money(customer.paid))
             )
-            addMetricRow(
-                "Haraa (Balance)" to ("$" + money(customer.remaining)),
-                " " to " "
-            )
+            addInfoLine("Haraa (Balance)", "$" + money(customer.remaining))
         }
 
         answerButton.isEnabled = call.state == Call.STATE_RINGING
