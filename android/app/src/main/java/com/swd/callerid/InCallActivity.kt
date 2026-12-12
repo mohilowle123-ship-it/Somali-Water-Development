@@ -172,7 +172,7 @@ class InCallActivity : Activity() {
                 "AD • Akhris dambe" to customer.ad
             )
             addMetricRow(
-                "FARQIGA MITIR-KUBKA" to (fmt(customer.difference) + " m³"),
+                "FARQI" to (fmt(customer.difference) + " m³"),
                 "WG • WD guud" to (customer.wg?.let { fmt(it) + " m³" } ?: "—")
             )
 
