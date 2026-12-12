@@ -152,6 +152,10 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "U deji SOM WATER APP inuu noqdo Default Dialer"
+            setOnClickListener { requestDefaultDialerRole() }
+        })
+        root.addView(Button(this).apply {
             text = "Ka bax / Beddel koonto"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
@@ -170,6 +174,30 @@ class MainActivity : Activity() {
             setOnClickListener { openWaterCollector() }
         })
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun requestDefaultDialerRole() {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "Android-kan ma taageerayo codsiga Default Dialer ee RoleManager.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val roles = getSystemService(RoleManager::class.java)
+        if (roles == null || !roles.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+            Toast.makeText(this, "Default Dialer role lagama heli karo telefoonkan.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (roles.isRoleHeld(RoleManager.ROLE_DIALER)) {
+            Toast.makeText(this, "SOM WATER APP hore ayuu u yahay Default Dialer.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Default Dialer")
+            .setMessage("Android ayaa ku weydiin doona inaad SOM WATER APP ka dhigto app-ka wicitaanka caadiga ah. Doorashadaada adiga ayaa xaqiijinaya; app-ku iskama beddelayo.")
+            .setNegativeButton("Hadda ma aha", null)
+            .setPositiveButton("Sii wad") { _, _ ->
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 44)
+            }
+            .show()
     }
 
     private fun openWaterCollector() {
