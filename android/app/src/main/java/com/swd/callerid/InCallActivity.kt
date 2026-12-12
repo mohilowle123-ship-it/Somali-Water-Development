@@ -74,10 +74,11 @@ class InCallActivity : Activity() {
             setPadding(0, 0, 0, 8)
         })
         titleView = TextView(this).apply {
-            textSize = 20f
+            textSize = 23f
+            maxLines = 2
             setTextColor(Color.rgb(16, 36, 58))
             gravity = Gravity.CENTER
-            setPadding(4, 8, 4, 8)
+            setPadding(4, 8, 4, 10)
         }
         stateView = TextView(this).apply {
             textSize = 14f
@@ -156,29 +157,32 @@ class InCallActivity : Activity() {
 
         cardView.removeAllViews()
         if (customer == null) {
-            addInfoLine("Tel", number.ifBlank { "Lambar qarsoon" })
-            addInfoLine("Xogta macmiilka", "SQN + Zone lagama helin Contact-ka.")
+            addSectionTitle("XOGTA WICITAANKA")
+            addInfoLine("TELEFOON", number.ifBlank { "Lambar qarsoon" })
+            addInfoLine("AQOONSIGA MACMIILKA", "SQN + Zone lagama helin Contact-ka.")
         } else {
-            addInfoLine("Address", customer.address.ifBlank { "—" })
-            addInfoLine("Tel", customer.phone.ifBlank { number.ifBlank { "—" } })
-            addInfoLine("Zone", customer.zone.ifBlank { "—" })
+            addSectionTitle("MACLUUMAADKA MACMIILKA")
+            addInfoLine("CINWAAN", customer.address.ifBlank { "—" })
+            addInfoLine("TELEFOON", customer.phone.ifBlank { number.ifBlank { "—" } })
+            addInfoLine("ZONE", customer.zone.ifBlank { "—" })
+
+            addSectionTitle("AKHRISKA BIYAHA")
             addMetricRow(
-                "AH / AD" to (customer.ah + " / " + customer.ad),
-                "Farqi (m³)" to (fmt(customer.difference) + " m³")
+                "AH • Akhris hore" to customer.ah,
+                "AD • Akhris dambe" to customer.ad
             )
             addMetricRow(
-                "Rate" to ("$" + money(customer.rate) + " / m³"),
-                "Lacag cusub" to ("$" + money(customer.latestCharge))
+                "FARQI" to (fmt(customer.difference) + " m³"),
+                "WG • WD guud" to (customer.wg?.let { fmt(it) + " m³" } ?: "—")
             )
-            addMetricRow(
-                "HH / Haraa hore" to ("$" + money(customer.previousBalance)),
-                "WG (WD Guud)" to (customer.wg?.let { "$" + money(it) } ?: "—")
-            )
-            addMetricRow(
-                "Wadarta Haraaga" to ("$" + money(customer.totalDue)),
-                "La bixiyey" to ("$" + money(customer.paid))
-            )
-            addInfoLine("Haraa (Balance)", "$" + money(customer.remaining))
+
+            addSectionTitle("FAAHFAAHINTA LACAGTA")
+            addInfoLine("RATE • QIIMAHA HAL m³", "$" + money(customer.rate) + " / m³", Color.rgb(29, 78, 216))
+            addInfoLine("LACAGTA CUSUB EE LA DALACAY", "$" + money(customer.latestCharge), Color.rgb(5, 150, 105))
+            addInfoLine("HH • HARAAGII HORE", "$" + money(customer.previousBalance))
+            addInfoLine("WADARTA LAGU LEEYAHAY", "$" + money(customer.totalDue))
+            addInfoLine("LACAGTA LA BIXIYEY", "$" + money(customer.paid), Color.rgb(5, 120, 75))
+            addInfoLine("HARAAGA HADHAY", "$" + money(customer.remaining), Color.rgb(185, 28, 28))
         }
 
         answerButton.isEnabled = call.state == Call.STATE_RINGING
@@ -296,29 +300,44 @@ class InCallActivity : Activity() {
         return moneyRound(total)
     }
 
-    private fun addInfoLine(label: String, value: String) {
+    private fun addSectionTitle(label: String) {
+        val heading = TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(Color.rgb(23, 105, 170))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(dp(3), dp(12), dp(3), dp(6))
+        }
+        cardView.addView(heading, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+    }
+
+    private fun addInfoLine(label: String, value: String, valueColor: Int = Color.rgb(16, 36, 58)) {
         val line = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 10, 12, 10)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             background = rounded(Color.WHITE, Color.rgb(222, 230, 239))
         }
         val labelView = TextView(this).apply {
             text = label
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.rgb(100, 116, 139))
+            setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val valueView = TextView(this).apply {
             text = value
-            textSize = 14f
-            setTextColor(Color.rgb(16, 36, 58))
+            textSize = 18f
+            setTextColor(valueColor)
             setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.END
+            setPadding(0, dp(4), 0, 0)
+            maxLines = 3
         }
-        line.addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        line.addView(labelView)
         line.addView(valueView)
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        params.bottomMargin = dp(7)
+        params.bottomMargin = dp(8)
         cardView.addView(line, params)
     }
 
