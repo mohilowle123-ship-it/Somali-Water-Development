@@ -40,6 +40,8 @@ class InCallActivity : Activity() {
         val ah: String,
         val ad: String,
         val difference: Double,
+        val hh: Double?,
+        val wg: Double?,
         val rate: Double,
         val latestCharge: Double,
         val previousBalance: Double,
@@ -169,13 +171,14 @@ class InCallActivity : Activity() {
                 "Lacag cusub" to ("$" + money(customer.latestCharge))
             )
             addMetricRow(
-                "Haraa hore" to ("$" + money(customer.previousBalance)),
-                "Wadarta Haraaga" to ("$" + money(customer.totalDue))
+                "HH / Haraa hore" to ("$" + money(customer.previousBalance)),
+                "WG (WD Guud)" to (customer.wg?.let { "$" + money(it) } ?: "—")
             )
             addMetricRow(
-                "La bixiyey" to ("$" + money(customer.paid)),
-                "Haraa (Balance)" to ("$" + money(customer.remaining))
+                "Wadarta Haraaga" to ("$" + money(customer.totalDue)),
+                "La bixiyey" to ("$" + money(customer.paid))
             )
+            addInfoLine("Haraa (Balance)", "$" + money(customer.remaining))
         }
 
         answerButton.isEnabled = call.state == Call.STATE_RINGING
@@ -194,17 +197,19 @@ class InCallActivity : Activity() {
         val data = row.optJSONObject("customer_data") ?: JSONObject()
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
-        val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
+        val zone = sequenceOf("zone", "Zone", "ZONE", "zoneName").map { data.optString(it).trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
         val address = data.optString("address", data.optString("Address"))
         val phone = data.optString("tel", data.optString("Tel", number))
 
-        val ahValue = numberValue(data, "ah", "AH")
-        val adValue = numberValue(data, "ad", "AD", "lastReading", "last_reading", "reading")
+        val ahValue = numberValue(data, "ah", "AH", "previousReading", "previous_reading", "oldReading", "old_reading", "akhriskahore", "akhrishore")
+        val adValue = numberValue(data, "ad", "AD", "currentReading", "current_reading", "lastReading", "last_reading", "reading", "akhriskadambe", "akhrisdambe")
         val difference = if (ahValue != null && adValue != null) {
             maxOf(0.0, adValue - ahValue)
         } else numberValue(data, "difference", "diff") ?: 0.0
 
         val rate = 1.70
+        val hhValue = numberValue(data, "HH", "hhAdjustment", "hh")
+        val wgValue = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
         val billHistory = data.optJSONArray("billHistory") ?: JSONArray()
         var latestBill: JSONObject? = null
         for (i in billHistory.length() - 1 downTo 0) {
@@ -215,8 +220,7 @@ class InCallActivity : Activity() {
             }
         }
         val latestCharge = numberValue(data, "lastGenerationCharge")
-            ?: latestBill?.let { numberValue(it, "billed", "amount") }
-            ?: numberValue(data, "billed", "invoiceAmount", "charge")
+            ?: latestBill?.let { numberValue(it, "billed") }
             ?: moneyRound(difference * rate)
 
         val generationStart = latestBill?.optString("date").orEmpty()
@@ -233,10 +237,10 @@ class InCallActivity : Activity() {
 
         // Match Generation's balance path: current stored balance is billed minus paid,
         // then back out the latest charge and add this generation's payment total.
-        val storedBilled = numberValue(data, "billed", "invoiceAmount", "charge") ?: latestCharge
-        val storedPaid = numberValue(data, "paid") ?: paid
+        val storedBilled = numberValue(data, "billed") ?: 0.0
+        val storedPaid = numberValue(data, "paid") ?: 0.0
         val storedBalance = moneyRound(storedBilled - storedPaid)
-        val previousBalance = numberValue(data, "HH", "hhAdjustment", "hh")
+        val previousBalance = hhValue
             ?: numberValue(data, "lastGenerationPreviousBalance")
             ?: (storedBalance - latestCharge + paid)
         val totalDue = moneyRound(previousBalance + latestCharge)
@@ -251,6 +255,8 @@ class InCallActivity : Activity() {
             ah = ahValue?.let { fmt(it) } ?: "—",
             ad = adValue?.let { fmt(it) } ?: "—",
             difference = difference,
+            hh = hhValue,
+            wg = wgValue,
             rate = rate,
             latestCharge = moneyRound(latestCharge),
             previousBalance = moneyRound(previousBalance),
@@ -276,7 +282,7 @@ class InCallActivity : Activity() {
                 payment.optBoolean("cancelled", false)) continue
             val date = payment.optString("payment_date").ifBlank { payment.optString("created_at") }.take(10)
             if (generationStart.isNotBlank() && date < generationStart) continue
-            total += payment.optDouble("amount", 0.0)
+            total += numberValue(payment, "amount") ?: 0.0
         }
         for (i in 0 until legacyPayments.length()) {
             val payment = legacyPayments.optJSONObject(i) ?: continue
@@ -284,8 +290,8 @@ class InCallActivity : Activity() {
             val date = payment.optString("date").ifBlank {
                 payment.optString("payment_date").ifBlank { payment.optString("createdAt") }
             }.take(10)
-            if (generationStart.isNotBlank() && date.isNotBlank() && date < generationStart) continue
-            total += payment.optDouble("amount", 0.0)
+            if (generationStart.isNotBlank() && (date.isBlank() || date < generationStart)) continue
+            total += numberValue(payment, "amount") ?: 0.0
         }
         return moneyRound(total)
     }
@@ -353,7 +359,7 @@ class InCallActivity : Activity() {
         for (key in keys) {
             if (!obj.has(key) || obj.isNull(key)) continue
             val raw = obj.optString(key).trim()
-            if (raw.isNotBlank()) raw.toDoubleOrNull()?.let { return it }
+            if (raw.isNotBlank()) raw.replace(",", "").replace("$", "").replace(" ", "").toDoubleOrNull()?.let { return it }
         }
         return null
     }

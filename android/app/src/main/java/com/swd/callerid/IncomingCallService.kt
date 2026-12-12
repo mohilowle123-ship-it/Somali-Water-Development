@@ -40,21 +40,38 @@ class IncomingCallService : CallScreeningService() {
             val sqn = customer.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
             val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
             val ownerId = customer.optString("owner_id")
-            // "billed" is the real charged amount in customer_data.
-            // invoiceAmount is only a calculated/import reference and may differ.
-            val charge = data.optDouble("billed", data.optDouble("invoiceAmount", data.optDouble("charge", 0.0)))
-            val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn)
-            val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
+            val ah = numberValue(data, "ah", "AH", "previousReading", "previous_reading", "oldReading", "old_reading", "akhriskahore", "akhrishore")
+            val ad = numberValue(data, "ad", "AD", "currentReading", "current_reading", "lastReading", "last_reading", "reading", "akhriskadambe", "akhrisdambe")
+            val difference = if (ah != null && ad != null) maxOf(0.0, ad - ah) else numberValue(data, "difference", "diff") ?: 0.0
+            val billHistory = data.optJSONArray("billHistory") ?: JSONArray()
+            var latestBill: JSONObject? = null
+            for (i in billHistory.length() - 1 downTo 0) {
+                val candidate = billHistory.optJSONObject(i) ?: continue
+                if (!candidate.optBoolean("cancelled", false)) { latestBill = candidate; break }
+            }
+            val charge = numberValue(data, "lastGenerationCharge")
+                ?: latestBill?.let { numberValue(it, "billed") }
+                ?: moneyRound(difference * 1.70)
+            val generationStart = latestBill?.optString("date").orEmpty().ifBlank { data.optString("adTime") }.take(10)
+            val paid = generationPaid(prefs.getString("payments_json", "[]") ?: "[]", data.optJSONArray("payments") ?: JSONArray(), ownerId, sqn, generationStart)
+            val storedBilled = numberValue(data, "billed") ?: 0.0
+            val storedPaid = numberValue(data, "paid") ?: 0.0
+            val storedBalance = moneyRound(storedBilled - storedPaid)
+            val hh = numberValue(data, "HH", "hhAdjustment", "hh")
+            val previousBalance = hh ?: numberValue(data, "lastGenerationPreviousBalance") ?: (storedBalance - charge + paid)
+            val totalDue = moneyRound(previousBalance + charge)
+            val remaining = moneyRound(totalDue - paid)
+            val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
             val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
-            val reading = sequenceOf("ad", "lastReading", "last_reading", "reading")
-                .map { key -> data.optString(key).trim() }
-                .firstOrNull { it.isNotBlank() }.orEmpty()
             title = name
             val details = mutableListOf("Tel: $number", "SQN: $sqn")
             if (zone.isNotBlank()) details.add("Zone: $zone")
-            if (reading.isNotBlank()) details.add("Akhris: $reading")
-            details.add("La dalacay: $ ${money(charge)}")
-            details.add("La bixiyey: $ ${money(paid)}")
+            details.add("AH: ${ah?.let { money(it) } ?: "—"} • AD: ${ad?.let { money(it) } ?: "—"}")
+            details.add("Farqi: ${money(difference)} m³ • Rate: $1.70/m³")
+            details.add("HH / Haraa hore: $ ${money(previousBalance)}")
+            if (wg != null) details.add("WG: $ ${money(wg)}")
+            details.add("Lacag cusub: $ ${money(charge)} • Wadarta: $ ${money(totalDue)}")
+            details.add("La bixiyey: $ ${money(paid)} • Haraa: $ ${money(remaining)}")
             text = details.joinToString(" • ")
         } else {
             val sqns = matches.map { row ->
@@ -111,20 +128,38 @@ class IncomingCallService : CallScreeningService() {
 
     private fun normalizePhone(value: String): String = value.filter(Char::isDigit).trimStart('0')
 
-    private fun sumActivePayments(json: String, ownerId: String, sqn: String): Double? = runCatching {
-        val arr = JSONArray(json)
+    private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, generationStart: String): Double {
         var total = 0.0
-        var found = false
-        for (i in 0 until arr.length()) {
-            val row = arr.optJSONObject(i) ?: continue
-            val sameOwner = row.optString("customer_owner_id") == ownerId
-            if (sameOwner && normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) && !row.optBoolean("cancelled", false)) {
-                total += row.optDouble("amount", 0.0)
-                found = true
-            }
+        val ledger = JSONArray(ledgerJson)
+        for (i in 0 until ledger.length()) {
+            val payment = ledger.optJSONObject(i) ?: continue
+            if (payment.optString("customer_owner_id") != ownerId ||
+                normalizeSqn(payment.optString("customer_sqn")) != normalizeSqn(sqn) ||
+                payment.optBoolean("cancelled", false)) continue
+            val date = payment.optString("payment_date").ifBlank { payment.optString("created_at") }.take(10)
+            if (generationStart.isNotBlank() && date < generationStart) continue
+            total += numberValue(payment, "amount") ?: 0.0
         }
-        if (found) total else null
-    }.getOrNull()
+        for (i in 0 until legacyPayments.length()) {
+            val payment = legacyPayments.optJSONObject(i) ?: continue
+            if (payment.has("ledgerId") || payment.optBoolean("cancelled", false)) continue
+            val date = payment.optString("date").ifBlank { payment.optString("payment_date").ifBlank { payment.optString("createdAt") } }.take(10)
+            if (generationStart.isNotBlank() && (date.isBlank() || date < generationStart)) continue
+            total += numberValue(payment, "amount") ?: 0.0
+        }
+        return moneyRound(total)
+    }
+
+    private fun numberValue(obj: JSONObject, vararg keys: String): Double? {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            val raw = obj.optString(key).trim()
+            if (raw.isNotBlank()) raw.replace(",", "").replace("$", "").replace(" ", "").toDoubleOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    private fun moneyRound(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
 
     private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
