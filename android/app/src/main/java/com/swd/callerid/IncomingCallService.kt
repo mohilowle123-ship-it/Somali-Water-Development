@@ -1,6 +1,7 @@
 package com.swd.callerid
 
 import android.telecom.Call
+import android.app.role.RoleManager
 import android.telecom.CallScreeningService
 import android.content.Context
 import android.app.NotificationChannel
@@ -26,6 +27,9 @@ class IncomingCallService : CallScreeningService() {
         respondToCall(details, CallResponse.Builder().setDisallowCall(false).setRejectCall(false)
             .setSkipCallLog(false).setSkipNotification(false).build())
         if (number.isBlank()) return
+        // When selected as the system dialer, the InCallService owns the call UI.
+        // Suppress the older full-screen Caller ID notification to avoid duplicate screens.
+        if (getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true) return
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
