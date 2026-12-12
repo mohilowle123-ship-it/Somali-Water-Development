@@ -231,8 +231,11 @@ class InCallActivity : Activity() {
             generationStart
         )
 
-        val storedBalance = numberValue(data, "balance", "Balance")
-            ?: (numberValue(data, "billed", "invoiceAmount", "charge") ?: latestCharge) - paid
+        // Match Generation's balance path: current stored balance is billed minus paid,
+        // then back out the latest charge and add this generation's payment total.
+        val storedBilled = numberValue(data, "billed", "invoiceAmount", "charge") ?: latestCharge
+        val storedPaid = numberValue(data, "paid") ?: paid
+        val storedBalance = moneyRound(storedBilled - storedPaid)
         val previousBalance = numberValue(data, "HH", "hhAdjustment", "hh")
             ?: numberValue(data, "lastGenerationPreviousBalance")
             ?: (storedBalance - latestCharge + paid)
@@ -272,7 +275,7 @@ class InCallActivity : Activity() {
                 normalizeSqn(payment.optString("customer_sqn")) != normalizeSqn(sqn) ||
                 payment.optBoolean("cancelled", false)) continue
             val date = payment.optString("payment_date").ifBlank { payment.optString("created_at") }.take(10)
-            if (generationStart.isNotBlank() && date.isNotBlank() && date < generationStart) continue
+            if (generationStart.isNotBlank() && date < generationStart) continue
             total += payment.optDouble("amount", 0.0)
         }
         for (i in 0 until legacyPayments.length()) {
