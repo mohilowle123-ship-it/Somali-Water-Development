@@ -102,7 +102,7 @@ class MainActivity : Activity() {
         root.addView(email); root.addView(password); root.addView(button); root.addView(status)
         root.addView(Button(this).apply {
             text = "Deji Caller ID / Oggolaanshaha"
-            setOnClickListener { openCallerPermissionSettings() }
+            setOnClickListener { requestDefaultDialerRole() }
         })
         root.addView(Button(this).apply {
             text = "Fur SOM WATER APP"
@@ -178,7 +178,7 @@ class MainActivity : Activity() {
         })
         root.addView(Button(this).apply {
             text = "Deji Caller ID / Oggolaanshaha"
-            setOnClickListener { openCallerPermissionSettings() }
+            setOnClickListener { requestDefaultDialerRole() }
         })
         root.addView(Button(this).apply {
             text = "Fur SOM WATER APP"
@@ -425,8 +425,31 @@ class MainActivity : Activity() {
     }
 
     private fun requestCallPermission() {
+        val needed = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 45)
+            needed.add(Manifest.permission.CALL_PHONE)
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.READ_CONTACTS)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+
+        if (needed.isNotEmpty()) {
+            requestPermissions(needed.toTypedArray(), 45)
+        } else {
+            requestFullScreenCallerPermission()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 45 && android.os.Build.VERSION.SDK_INT >= 34) {
+            requestFullScreenCallerPermission()
+        }
     }
 
     private fun requestDefaultDialerRole() {
