@@ -5,6 +5,15 @@ import android.telecom.InCallService
 import android.content.Intent
 
 class SwdInCallService : InCallService() {
+    override fun onCreate() {
+        super.onCreate()
+        serviceInstance = this
+    }
+
+    override fun onDestroy() {
+        if (serviceInstance === this) serviceInstance = null
+        super.onDestroy()
+    }
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         activeCall = call
@@ -31,6 +40,7 @@ class SwdInCallService : InCallService() {
     }
 
     companion object {
+        @Volatile var serviceInstance: SwdInCallService? = null
         @Volatile var activeCall: Call? = null
             private set
         fun answer() { activeCall?.takeIf { it.state == Call.STATE_RINGING }?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY) }
