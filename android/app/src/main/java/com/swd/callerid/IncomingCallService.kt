@@ -66,14 +66,13 @@ class IncomingCallService : CallScreeningService() {
             title = name
             val details = mutableListOf("Tel: $number", "SQN: $sqn")
             if (zone.isNotBlank()) details.add("Zone: $zone")
-            details.add("AH: ${ah?.let { money(it) } ?: "—"} • AD: ${ad?.let { money(it) } ?: "—"}")
-            details.add("Farqi: ${money(difference)} m³")
+            details.add("AH: ${ah?.let { meter(it) } ?: "—"} • AD: ${ad?.let { meter(it) } ?: "—"}")
+            details.add("FARQIGA MITIR-KUBKA: ${meter(difference)} m³")
             details.add("RATE: $1.70 / m³")
             details.add("LACAG CUSUB: $ ${money(charge)}")
             details.add("HH / Haraa hore: $ ${money(previousBalance)}")
             if (wg != null) details.add("WG • WD Guud: $ ${money(wg)}")
-            details.add("WADARTA LAGU LEEYAHAY: $ ${money(totalDue)}")
-            details.add("LA BIXIYEY: $ ${money(paid)}")
+            details.add("LACAGTA LA BIXIYEY: $ ${money(paid)}")
             details.add("HARAAGA HADHAY: $ ${money(remaining)}")
             text = details.joinToString("\n")
         } else {
@@ -165,5 +164,10 @@ class IncomingCallService : CallScreeningService() {
     private fun moneyRound(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
 
     private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun meter(value: Double): String = java.text.DecimalFormat(
+        "#,##0.##",
+        java.text.DecimalFormatSymbols(Locale.US)
+    ).format(value)
+
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 }
