@@ -126,7 +126,7 @@ class InCallActivity : Activity() {
             Call.STATE_DISCONNECTED -> "WICITAANKU WUU DHAMMAADAY"
             else -> "WICITAAN"
         }
-        detailsView.text = customer?.second ?: "Macmiil si sax ah looma aqoonsan. Xogta lacagta lama muujinayo.\nTel: $number"
+        detailsView.text = customer?.second.orEmpty()
     }
 
     private fun lookupCustomer(number: String): Pair<String, String>? = runCatching {
