@@ -35,6 +35,14 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; required for WebView file chooser result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 44) {
+            requestScreeningRole()
+            return
+        }
+        if (requestCode == 41) {
+            requestCallPermission()
+            return
+        }
         if (requestCode == fileChooserRequestCode) {
             val callback = excelFileChooserCallback
             excelFileChooserCallback = null
@@ -69,7 +77,7 @@ class MainActivity : Activity() {
                 }
             }
         } else showSetup()
-        requestScreeningRole()
+        requestDefaultDialerRole()
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -409,10 +417,26 @@ class MainActivity : Activity() {
         return false
     }
 
+    private fun requestCallPermission() {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 45)
+    }
+
+    private fun requestDefaultDialerRole() {
+        if (android.os.Build.VERSION.SDK_INT < 29) { requestScreeningRole(); return }
+        val rm = getSystemService(RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
+            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 44)
+        } else {
+            requestScreeningRole()
+        }
+    }
+
     private fun requestScreeningRole() {
         val rm = getSystemService(RoleManager::class.java)
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING))
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 41)
+        else requestCallPermission()
     }
 
     private fun requestFullScreenCallerPermission() {

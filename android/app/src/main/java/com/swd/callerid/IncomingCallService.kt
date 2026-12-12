@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.os.Build
+import android.app.role.RoleManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -17,10 +18,14 @@ class IncomingCallService : CallScreeningService() {
         val response = CallResponse.Builder().setDisallowCall(false).setRejectCall(false).setSkipCallLog(false).setSkipNotification(false).build()
         respondToCall(details, response)
         if (number.isBlank()) return
+        if (Build.VERSION.SDK_INT >= 29) {
+            val roles = getSystemService(RoleManager::class.java)
+            if (roles != null && roles.isRoleHeld(RoleManager.ROLE_DIALER)) return
+        }
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
-        val matches = findCustomersByPhone(customers, number)
+        val matches = ContactCustomerMatcher.findMatches(this, number, customers)
         if (matches.isEmpty()) return
 
         val channelId = "swd_calls"
@@ -35,12 +40,22 @@ class IncomingCallService : CallScreeningService() {
             val sqn = customer.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
             val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
             val ownerId = customer.optString("owner_id")
-            val due = data.optDouble("balance", data.optDouble("WG", 0.0))
-            val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
+            // "billed" is the real charged amount in customer_data.
+            // invoiceAmount is only a calculated/import reference and may differ.
+            val charge = data.optDouble("billed", data.optDouble("invoiceAmount", data.optDouble("charge", 0.0)))
             val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn)
             val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
+            val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
+            val reading = sequenceOf("ad", "lastReading", "last_reading", "reading")
+                .map { key -> data.optString(key).trim() }
+                .firstOrNull { it.isNotBlank() }.orEmpty()
             title = name
-            text = "Tel: $number • SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)} • Haraa: $ ${money(due)}"
+            val details = mutableListOf("Tel: $number", "SQN: $sqn")
+            if (zone.isNotBlank()) details.add("Zone: $zone")
+            if (reading.isNotBlank()) details.add("Akhris: $reading")
+            details.add("La dalacay: $ ${money(charge)}")
+            details.add("La bixiyey: $ ${money(paid)}")
+            text = details.joinToString(" • ")
         } else {
             val sqns = matches.map { row ->
                 val data = row.optJSONObject("customer_data") ?: JSONObject()
@@ -102,7 +117,7 @@ class IncomingCallService : CallScreeningService() {
         var found = false
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
-            val sameOwner = ownerId.isBlank() || row.optString("customer_owner_id") == ownerId
+            val sameOwner = row.optString("customer_owner_id") == ownerId
             if (sameOwner && normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) && !row.optBoolean("cancelled", false)) {
                 total += row.optDouble("amount", 0.0)
                 found = true
