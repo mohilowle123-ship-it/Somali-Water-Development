@@ -53,7 +53,7 @@ object ContactCustomerMatcher {
     }.getOrNull()
 
     private fun parseSqnZone(label: String): Pair<String, String>? {
-        val zone = Regex("(?i)(?<![A-Z0-9])([A-Z]\\d{1,3})(?![A-Z0-9])")
+        val zone = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\s*[-_]?\\s*\\d{1,4})(?![A-Z0-9])")
             .find(label)?.groupValues?.get(1) ?: return null
         val sqn = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
             .find(label)?.groupValues?.get(1) ?: return null
