@@ -20,10 +20,11 @@ class IncomingCallService : CallScreeningService() {
     override fun onScreenCall(details: Call.Details) {
         val number = details.handle?.schemeSpecificPart.orEmpty()
         val incoming = details.callDirection == Call.Details.DIRECTION_INCOMING
-        if (incoming) {
-            respondToCall(details, CallResponse.Builder().setDisallowCall(false).setRejectCall(false)
-                .setSkipCallLog(false).setSkipNotification(false).build())
-        }
+        // Caller ID is strictly for incoming calls. Never show a screen or balance
+        // when this app's user is placing an outgoing call.
+        if (!incoming) return
+        respondToCall(details, CallResponse.Builder().setDisallowCall(false).setRejectCall(false)
+            .setSkipCallLog(false).setSkipNotification(false).build())
         if (number.isBlank()) return
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
@@ -31,6 +32,8 @@ class IncomingCallService : CallScreeningService() {
         val identity = findContactIdentity(number)
         val matches = if (!identity?.sqn.isNullOrBlank() && !identity?.zone.isNullOrBlank() && identity?.ambiguous != true)
             findCustomersBySqnZone(customers, identity!!.sqn!!, identity!!.zone!!) else emptyList()
+        // Stay silent for unknown, ambiguous, or non-unique customers.
+        if (matches.size != 1) return
 
         val channelId = "swd_calls"
         val manager = getSystemService(NotificationManager::class.java)
@@ -57,34 +60,65 @@ class IncomingCallService : CallScreeningService() {
                 val zone = firstText(data, "zone", "Zone", "zone_name", "Zone Name") ?: identity!!.zone!!
                 val ownerId = customer.optString("owner_id")
                 title = firstText(data, "name", "Name") ?: identity.name ?: "Macmiil"
-                val paidLedger = if (hasUniqueOwnerSqn(customers, ownerId, sqn))
-                    sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn) else null
-                val paid = paidLedger?.let { "$ " + money(it) }
-                    ?: firstText(data, "paid", "Paid")?.let { "$ " + it } ?: "Lama xaqiijin"
-                val balance = firstText(data, "balance", "WG", "Balance") ?: "Lama xaqiijin"
-                // The web app stores the opening/previous arrears separately as HH/hhAdjustment.
-                // Add that amount to the current outstanding balance; do not alter stored data.
-                val previousArrears = firstText(data, "HH", "hhAdjustment", "hh")
-                val currentBalanceAmount = parseMoney(balance)
-                val previousArrearsAmount = previousArrears?.let { parseMoney(it) }
-                val totalBalance = if (currentBalanceAmount != null && previousArrearsAmount != null)
-                    money(currentBalanceAmount + previousArrearsAmount)
-                else if (currentBalanceAmount == null && previousArrearsAmount != null)
-                    money(previousArrearsAmount)
-                else balance
-                val billed = firstText(data, "invoiceAmount", "billed", "Billed", "Dalac") ?: "Lama hayo"
+                val latestBillHistory = data.optJSONArray("billHistory")
+                var latestBill: JSONObject? = null
+                if (latestBillHistory != null) {
+                    for (i in latestBillHistory.length() - 1 downTo 0) {
+                        val candidate = latestBillHistory.optJSONObject(i) ?: continue
+                        if (!candidate.optBoolean("cancelled", false)) {
+                            latestBill = candidate
+                            break
+                        }
+                    }
+                }
+                val generationStart = (latestBill?.optString("date") ?: "")
+                    .ifBlank { data.optString("adTime") }.take(10)
                 val oldReading = firstText(data, "ah", "AH")
                 val newReading = firstText(data, "ad", "AD")
-                val usage = firstText(data, "difference", "Difference", "m3", "M3")
-                if (totalBalance != "Lama xaqiijin") balanceDisplay = "$ " + totalBalance
+                val difference = firstText(data, "difference", "Difference")
+                    ?.toDoubleOrNull()
+                    ?: ((newReading?.toDoubleOrNull() ?: 0.0) - (oldReading?.toDoubleOrNull() ?: 0.0))
+                        .coerceAtLeast(0.0)
+                val latestCharge = firstText(data, "lastGenerationCharge")
+                    ?.toDoubleOrNull()
+                    ?: firstText(latestBill ?: JSONObject(), "billed", "amount")?.toDoubleOrNull()
+                    ?: moneyNumber(difference * 1.70)
+                val paidLedger = sumActivePayments(
+                    prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn, generationStart
+                ) ?: 0.0
+                val legacyPayments = data.optJSONArray("payments")
+                var legacyPaid = 0.0
+                if (legacyPayments != null) {
+                    for (i in 0 until legacyPayments.length()) {
+                        val payment = legacyPayments.optJSONObject(i) ?: continue
+                        if (payment.optBoolean("cancelled", false) || payment.optString("ledgerId").isNotBlank()) continue
+                        val paymentDate = firstText(payment, "date", "payment_date", "createdAt")?.take(10) ?: ""
+                        if (generationStart.isNotBlank() && paymentDate.isNotBlank() && paymentDate < generationStart) continue
+                        legacyPaid += payment.optDouble("amount", 0.0)
+                    }
+                }
+                val paid = paidLedger + legacyPaid
+                val previousBalance = firstText(data, "HH", "hhAdjustment", "hh")
+                    ?.toDoubleOrNull()
+                    ?: firstText(data, "lastGenerationPreviousBalance")?.toDoubleOrNull()
+                    ?: ((firstText(data, "balance", "WG", "Balance")?.toDoubleOrNull() ?: 0.0)
+                        - latestCharge + paid)
+                val totalDue = moneyNumber(previousBalance + latestCharge)
+                val remaining = moneyNumber(totalDue - paid)
+                val billed = String.format(Locale.US, "%.2f", latestCharge)
+                val paidText = String.format(Locale.US, "%.2f", paid)
+                val previousText = String.format(Locale.US, "%.2f", previousBalance)
+                val totalText = String.format(Locale.US, "%.2f", totalDue)
+                val remainingText = String.format(Locale.US, "%.2f", remaining)
+                balanceDisplay = "$ " + remainingText
                 body = buildString {
                     append("Tel: " + number + "\nSQN: " + sqn + " • Zone: " + zone + "\n")
                     if (oldReading != null) append("Akhris hore (AH): " + oldReading + "\n")
                     if (newReading != null) append("Akhris dambe (AD): " + newReading + "\n")
-                    if (usage != null) append("Farqiga akhriska: " + usage + "\n")
-                    append("Dalac: " + billed + " • Paid: " + paid + "\n")
-                    if (previousArrears != null) append("Haraa hore (HH): " + previousArrears + "\n")
-                    append("Haraaga guud (Hore + Hadda): " + totalBalance)
+                    append("Lacag cusub: $ " + billed + " • La bixiyey: $ " + paidText + "\n")
+                    append("Haraa hore (HH): $ " + previousText + "\n")
+                    append("Wadarta (HH + Lacag cusub): $ " + totalText + "\n")
+                    append("Haraaga hadda: $ " + remainingText)
                 }
             }
             matches.size > 1 -> {
@@ -309,22 +343,26 @@ class IncomingCallService : CallScreeningService() {
         count == 1
     }.getOrDefault(false)
 
-    private fun sumActivePayments(json: String, ownerId: String, sqn: String): Double? = runCatching {
+    private fun sumActivePayments(json: String, ownerId: String, sqn: String, generationStart: String): Double? = runCatching {
         if (ownerId.isBlank()) return@runCatching null
         val arr = JSONArray(json)
         var total = 0.0
         var found = false
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
-            if (row.optString("customer_owner_id") == ownerId &&
-                normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) &&
-                !row.optBoolean("cancelled", false)) {
-                total += row.optDouble("amount", 0.0)
-                found = true
-            }
+            if (row.optString("customer_owner_id") != ownerId ||
+                normalizeSqn(row.optString("customer_sqn")) != normalizeSqn(sqn) ||
+                row.optBoolean("cancelled", false)) continue
+            val paymentDate = firstText(row, "payment_date", "created_at")?.take(10) ?: ""
+            if (generationStart.isNotBlank() && paymentDate.isNotBlank() && paymentDate < generationStart) continue
+            total += row.optDouble("amount", 0.0)
+            found = true
         }
         if (found) total else null
     }.getOrNull()
+
+    private fun moneyNumber(value: Double): Double =
+        kotlin.math.round((value + 1e-9) * 100.0) / 100.0
 
     private fun normalizeSqn(value: String): String = value.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit).trimStart('0')
     private fun normalizeZone(value: String): String = value.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit)
