@@ -197,7 +197,7 @@ class InCallActivity : Activity() {
         val data = row.optJSONObject("customer_data") ?: JSONObject()
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
-        val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
+        val zone = sequenceOf("zone", "Zone", "ZONE", "zoneName").map { data.optString(it).trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
         val address = data.optString("address", data.optString("Address"))
         val phone = data.optString("tel", data.optString("Tel", number))
 
@@ -282,7 +282,7 @@ class InCallActivity : Activity() {
                 payment.optBoolean("cancelled", false)) continue
             val date = payment.optString("payment_date").ifBlank { payment.optString("created_at") }.take(10)
             if (generationStart.isNotBlank() && date < generationStart) continue
-            total += payment.optDouble("amount", 0.0)
+            total += numberValue(payment, "amount") ?: 0.0
         }
         for (i in 0 until legacyPayments.length()) {
             val payment = legacyPayments.optJSONObject(i) ?: continue
