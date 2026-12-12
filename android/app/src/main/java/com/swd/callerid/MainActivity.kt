@@ -77,16 +77,19 @@ class MainActivity : Activity() {
                 }
             }
         } else showSetup()
-        requestDefaultDialerRole()
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 42)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
+        // Do not request dialer, call-screening, contacts, or notification
+        // permissions automatically on launch. Users can enable Caller ID
+        // deliberately from the button below when they are ready.
     }
 
-    // Do not trigger the full-screen-intent permission warning automatically
-    // when the app opens. Android's caller-screen permission can still be
-    // enabled by the user in App settings when needed.
+    private fun openCallerPermissionSettings() {
+        // Open Android settings only after the user taps the button.
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Ka fur Settings > Apps > SOM WATER APP > Permissions.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun showSetup() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24); setBackgroundColor(Color.WHITE) }
@@ -97,6 +100,10 @@ class MainActivity : Activity() {
         val button = Button(this).apply { text = "Xaqiiji oo soo deji macaamiisha" }
         val status = TextView(this).apply { text = "Geli email/password-ka SWD. Kadib oggolow Caller ID iyo Contacts."; setPadding(0,14,0,14) }
         root.addView(email); root.addView(password); root.addView(button); root.addView(status)
+        root.addView(Button(this).apply {
+            text = "Deji Caller ID / Oggolaanshaha"
+            setOnClickListener { openCallerPermissionSettings() }
+        })
         root.addView(Button(this).apply {
             text = "Fur SOM WATER APP"
             setOnClickListener { openWaterCollector() }
@@ -168,6 +175,10 @@ class MainActivity : Activity() {
                     }
                     .show()
             }
+        })
+        root.addView(Button(this).apply {
+            text = "Deji Caller ID / Oggolaanshaha"
+            setOnClickListener { openCallerPermissionSettings() }
         })
         root.addView(Button(this).apply {
             text = "Fur SOM WATER APP"
