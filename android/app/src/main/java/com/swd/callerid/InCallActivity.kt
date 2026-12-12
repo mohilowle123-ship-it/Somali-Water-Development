@@ -199,7 +199,7 @@ class InCallActivity : Activity() {
 
     companion object {
         @Volatile private var visible: InCallActivity? = null
-        fun refreshActiveScreen() { visible?.runOnUiThread { visible?.refresh() } }
+        fun refreshActiveScreen() { val screen = visible ?: return; screen.runOnUiThread { screen.refresh() } }
     }
 
     override fun onStart() { super.onStart(); visible = this }
