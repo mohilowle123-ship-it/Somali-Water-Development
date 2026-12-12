@@ -573,11 +573,13 @@ function saveNewCustomer(){let sqn=clean(document.getElementById('nSQN').value),
 let collectors=JSON.parse(localStorage.getItem('swdCollectors')||'[]');
 function persistCollectors(){localStorage.setItem('swdCollectors',JSON.stringify(collectors));}
 function baseCustomerFor(c){
+ // Embedded roster is an Admin-only legacy source; never use it to fill collector-owned records.
+ if(!swdIsSuperAdmin)return null;
  return DATA.customers.find(x=>String(x.SQN)===String(c.SQN))||null;
 }
 function getCustomerZone(c){
  let z=clean(c.zone);
- if(!z){let b=baseCustomerFor(c);z=clean(b&&b.zone);if(z)c.zone=z;}
+ if(!z&&swdIsSuperAdmin){let b=baseCustomerFor(c);z=clean(b&&b.zone);if(z)c.zone=z;}
  return z;
 }
 function getPreviousReading(c){
@@ -615,10 +617,8 @@ function migrateOutstandingBillsTo170(){
  return changed;
 }
 function refreshZoneControls(){
- const fromCustomers=customers.map(getCustomerZone).filter(Boolean);
- const fromOriginal=(DATA.customers||[]).map(c=>clean(c.zone)).filter(Boolean);
- const fromDeclared=(DATA.zones||[]).map(clean).filter(Boolean);
- const zones=[...new Set([...fromCustomers,...fromOriginal,...fromDeclared])].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ // Only zones belonging to the signed-in account may populate its selectors.
+ const zones=[...new Set(customers.map(getCustomerZone).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  ['billedZone','billZone'].forEach(id=>{
    let el=document.getElementById(id);if(!el)return;
    let old=el.value,first=id==='billedZone'?'Dhammaan Zone-yada':'Dooro Zone';
@@ -631,8 +631,7 @@ function loadZoneBillRows(){
  const select=document.getElementById('billZone');
  const host=document.getElementById('billPreview');
  if(!select || !host){return;}
- const zones=[...new Set((DATA.customers||[]).map(c=>String(c.zone||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- // Keep the selected Zone; if none is selected, require an explicit choice.
+ // Keep the selected Zone; rows are sourced only from the signed-in account's customers.
  const z=String(select.value||'').trim();
  if(!z){
    host.innerHTML='<div class="notice">Fadlan dooro Zone, kadib riix “Soo geli macaamiisha”.</div>';
@@ -654,7 +653,7 @@ function loadZoneBillRows(){
 function billMoney(value){return Math.round((Number(value)+Number.EPSILON)*100)/100;}
 function calcZoneRow(input){
  let tr=input.closest('tr'),oldText=tr.querySelector('.old-reading').textContent.trim();
- let ah=oldText===''?null:Number(oldText),raw=input.value,ad=raw===''?null:Number(raw),sqn=tr.dataset.sqn,c=customers.find(x=>String(x.SQN)===String(sqn))||DATA.customers.find(x=>String(x.SQN)===String(sqn)),rate=SWD_GENERATION_RATE;
+ let ah=oldText===''?null:Number(oldText),raw=input.value,ad=raw===''?null:Number(raw),sqn=tr.dataset.sqn,c=customers.find(x=>String(x.SQN)===String(sqn)),rate=SWD_GENERATION_RATE;
  let diff=(ad===null||ah===null||!Number.isFinite(ad)||!Number.isFinite(ah)||ad<ah)?null:billMoney(ad-ah);
  let bill=(diff===null||!(rate>0))?null:billMoney(diff*rate);
  tr.querySelector('.diff-cell').textContent=raw!==''&&diff===null?'AD < AH':(diff===null?'0':diff.toFixed(2));
@@ -682,7 +681,7 @@ function applyZoneBill(){
  const selectedZone=document.getElementById('billZone').value;
  const rows=[...document.querySelectorAll('#billPreview tbody tr')];
  const entries=rows.map(tr=>{
-   const sqn=String(tr.dataset.sqn),c=customers.find(x=>String(x.SQN)===sqn)||DATA.customers.find(x=>String(x.SQN)===sqn);
+   const sqn=String(tr.dataset.sqn),c=customers.find(x=>String(x.SQN)===sqn);
    return {tr,c,adText:tr.querySelector('.new-reading').value};
  }).filter(x=>x.c&&x.adText!=='');
  if(!entries.length){alert('Geli akhriska dambe (AD) ugu yaraan hal macmiil.');return;}
