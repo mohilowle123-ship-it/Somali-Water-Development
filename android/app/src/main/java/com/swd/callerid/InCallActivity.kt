@@ -240,8 +240,8 @@ class InCallActivity : Activity() {
 
         // Match Generation's balance path: current stored balance is billed minus paid,
         // then back out the latest charge and add this generation's payment total.
-        val storedBilled = numberValue(data, "billed", "invoiceAmount", "charge") ?: latestCharge
-        val storedPaid = numberValue(data, "paid") ?: paid
+        val storedBilled = numberValue(data, "billed") ?: 0.0
+        val storedPaid = numberValue(data, "paid") ?: 0.0
         val storedBalance = moneyRound(storedBilled - storedPaid)
         val previousBalance = hhValue
             ?: numberValue(data, "lastGenerationPreviousBalance")
