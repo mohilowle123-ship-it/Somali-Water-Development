@@ -585,11 +585,13 @@ function saveNewCustomer(){let sqn=clean(document.getElementById('nSQN').value),
 let collectors=JSON.parse(localStorage.getItem('swdCollectors')||'[]');
 function persistCollectors(){localStorage.setItem('swdCollectors',JSON.stringify(collectors));}
 function baseCustomerFor(c){
+ // Embedded roster is an Admin-only legacy source; never fill collector-owned records from it.
+ if(!swdIsSuperAdmin)return null;
  return DATA.customers.find(x=>String(x.SQN)===String(c.SQN))||null;
 }
 function getCustomerZone(c){
  let z=clean(c.zone);
- if(!z){let b=baseCustomerFor(c);z=clean(b&&b.zone);if(z)c.zone=z;}
+ if(!z&&swdIsSuperAdmin){let b=baseCustomerFor(c);z=clean(b&&b.zone);if(z)c.zone=z;}
  return z;
 }
 function getPreviousReading(c){
@@ -641,7 +643,7 @@ function loadZoneBillRows(){
  const select=document.getElementById('billZone');
  const host=document.getElementById('billPreview');
  if(!select || !host){return;}
- const zones=[...new Set((DATA.customers||[]).map(c=>String(c.zone||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const zones=[...new Set(workspaceCustomers().map(c=>String(c.zone||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  // Keep the selected Zone; if none is selected, require an explicit choice.
  const z=String(select.value||'').trim();
  if(!z){
