@@ -142,16 +142,21 @@ class InCallActivity : Activity() {
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
         val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
-        val reading = data.optString("lastReading", data.optString("last_reading", data.optString("reading", "")))
-        val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
+        // In SOM WATER APP, "billed" is the actual amount charged.
+        // invoiceAmount can differ because it is a calculated/import reference value.
+        val charge = data.optDouble("billed", data.optDouble("invoiceAmount", data.optDouble("charge", 0.0)))
         val owner = row.optString("owner_id")
         val paid = sumPaid(prefs.getString("payments_json", "[]") ?: "[]", owner, sqn)
             ?: data.optDouble("paid", 0.0)
+        val reading = sequenceOf("ad", "lastReading", "last_reading", "reading")
+            .map { key -> data.optString(key).trim() }
+            .firstOrNull { it.isNotBlank() }.orEmpty()
         val parts = mutableListOf<String>()
+        if (number.isNotBlank()) parts.add("Tel: $number")
         if (sqn.isNotBlank()) parts.add("SQN: $sqn")
         if (zone.isNotBlank()) parts.add("Zone: $zone")
         if (reading.isNotBlank()) parts.add("Akhris: $reading")
-        parts.add("Dalac: $ " + money(charge))
+        parts.add("La dalacay: $ " + money(charge))
         parts.add("La bixiyey: $ " + money(paid))
         Pair(name, parts.joinToString(" • "))
     }.getOrElse { Pair("", "") }
