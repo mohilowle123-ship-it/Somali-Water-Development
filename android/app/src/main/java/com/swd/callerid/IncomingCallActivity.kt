@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.graphics.Color
 
@@ -39,13 +40,20 @@ class IncomingCallActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 18)
         })
-        root.addView(TextView(this).apply {
+        val detailScroll = ScrollView(this).apply {
+            isFillViewport = true
+        }
+        detailScroll.addView(TextView(this).apply {
             text = details
-            textSize = 17f
-            setTextColor(Color.DKGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 28)
+            textSize = 18f
+            setTextColor(Color.rgb(16, 36, 58))
+            gravity = Gravity.START
+            setLineSpacing(7f, 1f)
+            setPadding(4, 12, 4, 24)
         })
+        root.addView(detailScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         root.addView(Button(this).apply {
             text = "XIR"
             setOnClickListener { finish() }
