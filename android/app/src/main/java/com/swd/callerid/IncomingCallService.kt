@@ -40,11 +40,22 @@ class IncomingCallService : CallScreeningService() {
             val sqn = customer.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
             val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
             val ownerId = customer.optString("owner_id")
-            val charge = data.optDouble("invoiceAmount", data.optDouble("billed", 0.0))
+            // "billed" is the real charged amount in customer_data.
+            // invoiceAmount is only a calculated/import reference and may differ.
+            val charge = data.optDouble("billed", data.optDouble("invoiceAmount", data.optDouble("charge", 0.0)))
             val ledgerPaid = sumActivePayments(prefs.getString("payments_json", "[]") ?: "[]", ownerId, sqn)
             val paid = if (ledgerPaid != null) ledgerPaid else data.optDouble("paid", 0.0)
+            val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
+            val reading = sequenceOf("ad", "lastReading", "last_reading", "reading")
+                .map { key -> data.optString(key).trim() }
+                .firstOrNull { it.isNotBlank() }.orEmpty()
             title = name
-            text = "Tel: $number • SQN $sqn • Dalac: $ ${money(charge)} • La bixiyey: $ ${money(paid)}"
+            val details = mutableListOf("Tel: $number", "SQN: $sqn")
+            if (zone.isNotBlank()) details.add("Zone: $zone")
+            if (reading.isNotBlank()) details.add("Akhris: $reading")
+            details.add("La dalacay: $ ${money(charge)}")
+            details.add("La bixiyey: $ ${money(paid)}")
+            text = details.joinToString(" • ")
         } else {
             val sqns = matches.map { row ->
                 val data = row.optJSONObject("customer_data") ?: JSONObject()
@@ -106,7 +117,7 @@ class IncomingCallService : CallScreeningService() {
         var found = false
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
-            val sameOwner = ownerId.isBlank() || row.optString("customer_owner_id") == ownerId
+            val sameOwner = row.optString("customer_owner_id") == ownerId
             if (sameOwner && normalizeSqn(row.optString("customer_sqn")) == normalizeSqn(sqn) && !row.optBoolean("cancelled", false)) {
                 total += row.optDouble("amount", 0.0)
                 found = true
