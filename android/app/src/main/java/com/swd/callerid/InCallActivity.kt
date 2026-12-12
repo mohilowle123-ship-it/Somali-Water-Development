@@ -130,21 +130,14 @@ class InCallActivity : Activity() {
     }
 
     private fun findCustomer(number: String): Pair<String, String> = runCatching {
-        val target = normalizePhone(number)
-        if (target.length < 7) return@runCatching Pair("", "")
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
-        val rows = JSONArray(prefs.getString("customers_json", "[]") ?: "[]")
-        val matches = mutableListOf<JSONObject>()
-        for (i in 0 until rows.length()) {
-            val row = rows.optJSONObject(i) ?: continue
-            val data = row.optJSONObject("customer_data") ?: JSONObject()
-            val phone = listOf("tel", "phone", "mobile", "telephone", "Tel", "Phone", "Mobile", "Telephone")
-                .map { data.optString(it).trim() }.firstOrNull { it.isNotBlank() } ?: continue
-            val saved = normalizePhone(phone)
-            if (if (target.length >= 9 && saved.length >= 9) target.takeLast(9) == saved.takeLast(9) else target == saved) matches.add(row)
-        }
-        if (matches.size != 1) return@runCatching Pair("", "")
-        val row = matches.first()
+        val rows = ContactCustomerMatcher.findMatches(
+            this,
+            number,
+            prefs.getString("customers_json", "[]") ?: "[]"
+        )
+        if (rows.size != 1) return@runCatching Pair("", "")
+        val row = rows.first()
         val data = row.optJSONObject("customer_data") ?: JSONObject()
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
