@@ -84,13 +84,9 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (android.os.Build.VERSION.SDK_INT >= 34 && !prefs.getBoolean("caller_permission_prompted", false)) {
-            prefs.edit().putBoolean("caller_permission_prompted", true).apply()
-            window.decorView.post { requestFullScreenCallerPermission() }
-        }
-    }
+    // Do not trigger the full-screen-intent permission warning automatically
+    // when the app opens. Android's caller-screen permission can still be
+    // enabled by the user in App settings when needed.
 
     private fun showSetup() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24); setBackgroundColor(Color.WHITE) }
