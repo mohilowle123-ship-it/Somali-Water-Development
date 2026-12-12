@@ -83,8 +83,7 @@ class MainActivity : Activity() {
     }
 
     private fun openCallerPermissionSettings() {
-        // Permission setup is user-initiated, never forced during app startup.
-        requestDefaultDialerRole()
+        // Open Android settings only after the user taps the button.
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         } catch (_: Exception) {
