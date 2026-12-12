@@ -172,7 +172,7 @@ class InCallActivity : Activity() {
                 "AD • Akhris dambe" to customer.ad
             )
             addMetricRow(
-                "FARQI" to (fmt(customer.difference) + " m³"),
+                "FARQIGA MITIR-KUBKA" to (fmt(customer.difference) + " m³"),
                 "WG • WD guud" to (customer.wg?.let { fmt(it) + " m³" } ?: "—")
             )
 
@@ -180,7 +180,6 @@ class InCallActivity : Activity() {
             addInfoLine("RATE • QIIMAHA HAL m³", "$" + money(customer.rate) + " / m³", Color.rgb(29, 78, 216))
             addInfoLine("LACAGTA CUSUB EE LA DALACAY", "$" + money(customer.latestCharge), Color.rgb(5, 150, 105))
             addInfoLine("HH • HARAAGII HORE", "$" + money(customer.previousBalance))
-            addInfoLine("WADARTA LAGU LEEYAHAY", "$" + money(customer.totalDue))
             addInfoLine("LACAGTA LA BIXIYEY", "$" + money(customer.paid), Color.rgb(5, 120, 75))
             addInfoLine("HARAAGA HADHAY", "$" + money(customer.remaining), Color.rgb(185, 28, 28))
         }
@@ -387,5 +386,8 @@ class InCallActivity : Activity() {
     private fun normalizeSqn(value: String) = value.filter(Char::isDigit).trimStart('0')
     private fun moneyRound(value: Double) = kotlin.math.round(value * 100.0) / 100.0
     private fun money(value: Double) = String.format(Locale.US, "%.2f", value)
-    private fun fmt(value: Double) = String.format(Locale.US, "%,.2f", value)
+    private fun fmt(value: Double): String = java.text.DecimalFormat(
+        "#,##0.##",
+        java.text.DecimalFormatSymbols(Locale.US)
+    ).format(value)
 }
