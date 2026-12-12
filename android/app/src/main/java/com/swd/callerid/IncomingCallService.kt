@@ -25,7 +25,7 @@ class IncomingCallService : CallScreeningService() {
 
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
-        val matches = findCustomersByPhone(customers, number)
+        val matches = ContactCustomerMatcher.findMatches(this, number, customers)
         if (matches.isEmpty()) return
 
         val channelId = "swd_calls"
