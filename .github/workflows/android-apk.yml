@@ -21,13 +21,17 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY' >> "$GITHUB_ENV"
-          import re
           from pathlib import Path
           source = Path("index.html").read_text(encoding="utf-8")
-          match = re.search(r"\\bSWD_SUPABASE_KEY\\s*=\\s*(['\\\"])(.*?)\\1", source)
-          if not match:
+          key = ""
+          for line in source.splitlines():
+              if "SWD_SUPABASE_KEY" in line and "=" in line:
+                  value = line.split("=", 1)[1].strip().rstrip(";").strip()
+                  if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+                      key = value[1:-1]
+                      break
+          if not key:
               raise SystemExit("AUTH_DIAGNOSTIC: SWD_SUPABASE_KEY not found in index.html")
-          key = match.group(2)
           if not key.startswith(("sb_publishable_", "eyJ")):
               raise SystemExit("AUTH_DIAGNOSTIC: unsupported SWD_SUPABASE_KEY format")
           print("SWD_API_KEY=" + key)
@@ -72,7 +76,7 @@ jobs:
         run: |
           set +e
           PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          API_KEY="$SWD_API_KEY"
           CODE="$(curl --connect-timeout 10 --max-time 20 -sS -X POST "$PROJECT_URL/auth/v1/token?grant_type=password" -H "apikey: $API_KEY" -H "Content-Type: application/json" --data '{"email":"swd-diagnostic-nonexistent-20261209@example.invalid","password":"not-a-real-password"}' -o /tmp/swd-auth-response -w '%{http_code}' 2>/tmp/swd-auth-curl-error)"
           echo "DUMMY_PASSWORD_AUTH_HTTP_STATUS=$CODE"
           python3 - <<'PY'
