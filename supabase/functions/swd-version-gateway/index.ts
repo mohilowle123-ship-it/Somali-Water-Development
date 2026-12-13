@@ -45,7 +45,7 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
   });
 }
 
-Deno.serve(async (request: Request) => {
+export async function handleRequest(request: Request): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   const decision = clientDecision(request.headers);
   if (!decision.allowed) {
@@ -89,4 +89,6 @@ Deno.serve(async (request: Request) => {
   } catch (_error) {
     return jsonResponse(502, { ok: false, code: "SWD_UPSTREAM_UNAVAILABLE", error: "Supabase service is temporarily unavailable." });
   }
-});
+}
+
+if (import.meta.main) Deno.serve(handleRequest);
