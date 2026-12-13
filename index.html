@@ -1285,7 +1285,7 @@ const SWD_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhY
   let request;
   try{request=new Request(input,init);}catch(e){return nativeFetch(input,init);}
   const targetUrl=new URL(request.url);
-  if(targetUrl.origin!==projectOrigin||!/^\/(auth\/v1|rest\/v1|functions\/v1|storage\/v1)(\/|$)/.test(targetUrl.pathname)){
+  if(targetUrl.origin!==projectOrigin||!/^\/(auth\/v1|rest\/v1|functions\/v1)(\/|$)/.test(targetUrl.pathname)){
    return nativeFetch(request);
   }
   const isAndroid=!!window.SWDAndroid;
