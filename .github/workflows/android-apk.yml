@@ -17,14 +17,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Load SWD Supabase API key
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import re
+          from pathlib import Path
+          source = Path("index.html").read_text(encoding="utf-8")
+          match = re.search(r"\\bSWD_SUPABASE_KEY\\s*=\\s*(['\\\"])(.*?)\\1", source)
+          if not match:
+              raise SystemExit("AUTH_DIAGNOSTIC: SWD_SUPABASE_KEY not found in index.html")
+          key = match.group(2)
+          if not key.startswith(("sb_publishable_", "eyJ")):
+              raise SystemExit("AUTH_DIAGNOSTIC: unsupported SWD_SUPABASE_KEY format")
+          print("SWD_API_KEY=" + key)
+          PY
       - name: Diagnose SWD authentication backend
         shell: bash
         run: |
           set +e
           PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          API_KEY="$SWD_API_KEY"
           if [ -z "$API_KEY" ]; then
-            echo "AUTH_DIAGNOSTIC: no publishable key found in index.html"
+            echo "AUTH_DIAGNOSTIC: SWD_SUPABASE_KEY was not loaded"
             exit 1
           fi
           check_endpoint() {
