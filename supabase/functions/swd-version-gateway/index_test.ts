@@ -48,4 +48,5 @@ Deno.test("only approved upstream route families pass", () => {
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/functions/v1/clever-processor"), "functions/v1/clever-processor");
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/functions/v1/other"), null);
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/evil/path"), null);
+  assertEquals(upstreamPath("/functions/v1/swd-version-gateway/storage/v1/object"), null);
 });
