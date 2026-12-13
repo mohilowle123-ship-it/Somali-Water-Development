@@ -55,7 +55,8 @@ class MainActivity : Activity() {
     }
 
     private val supabaseUrl = "https://talceoqilveayzmltprn.supabase.co"
-    private val publishableKey = "sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH"
+    private val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhbGNlb3FpbHZlYXl6bWx0cHJuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM4OTAxNDcsImV4cCI6MjEwOTQ2NjE0N30.qaHvELq6ctT3w0z1ueEqScIOBDBfxyZBeIZ804SXkyk"
+    private val gatewayUrl = "$supabaseUrl/functions/v1/swd-version-gateway"
     private val prefs by lazy { getSharedPreferences("swd", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -270,6 +271,12 @@ class MainActivity : Activity() {
     }
 
     private inner class SwdAndroidBridge {
+        @JavascriptInterface
+        fun getAppVersionCode(): Int = BuildConfig.VERSION_CODE
+
+        @JavascriptInterface
+        fun getAppVersionName(): String = BuildConfig.VERSION_NAME
+
         @JavascriptInterface
         fun sendSms(number: String, body: String) {
             runOnUiThread { openSmsComposer(number, body) }
@@ -547,11 +554,17 @@ class MainActivity : Activity() {
     private fun requestObject(url: String, body: String, token: String?): JSONObject = JSONObject(http(url, "POST", body, token))
     private fun requestArray(url: String, token: String): JSONArray = JSONArray(http(url, "GET", null, token))
     private fun http(url: String, method: String, body: String?, token: String?): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val original = URL(url)
+        val route = original.path.trimStart('/') + (original.query?.let { "?$it" } ?: "")
+        val conn = URL("$gatewayUrl/$route").openConnection() as HttpURLConnection
         conn.requestMethod=method; conn.connectTimeout=20000; conn.readTimeout=30000
         conn.setRequestProperty("apikey",publishableKey)
         conn.setRequestProperty("Authorization","Bearer " + (token ?: publishableKey))
         conn.setRequestProperty("Content-Type","application/json")
+        conn.setRequestProperty("x-swd-client-platform","android")
+        conn.setRequestProperty("x-swd-app-id",packageName)
+        conn.setRequestProperty("x-swd-app-version-code",BuildConfig.VERSION_CODE.toString())
+        conn.setRequestProperty("x-swd-app-version-name",BuildConfig.VERSION_NAME)
         if(body!=null){ conn.doOutput=true; conn.outputStream.use { it.write(body.toByteArray()) } }
         val code=conn.responseCode
         val stream=if(code in 200..299) conn.inputStream else conn.errorStream
