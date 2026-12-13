@@ -1,0 +1,44 @@
+name: SWD Version Gate Tests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - 'supabase/functions/swd-version-gateway/**'
+      - '.github/workflows/swd-version-gate-test.yml'
+  push:
+    branches:
+      - 'feature/swd-version-gate-1.9.4-test'
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - 'supabase/functions/swd-version-gateway/**'
+      - '.github/workflows/swd-version-gate-test.yml'
+jobs:
+  gateway-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test version and route policy
+        run: deno test --allow-env supabase/functions/swd-version-gateway/index_test.ts
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify Android version
+        run: |
+          grep -q "versionCode 14" android/app/build.gradle
+          grep -q "versionName '1.9.4'" android/app/build.gradle
+      - name: Build debug APK
+        run: gradle -p android assembleDebug
