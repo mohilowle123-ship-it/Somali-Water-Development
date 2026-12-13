@@ -33,7 +33,7 @@ export function upstreamPath(pathname: string): string | null {
   if (at < 0) return null;
   const path = pathname.slice(at + marker.length);
   if (!path || path.startsWith("functions/v1/swd-version-gateway")) return null;
-  if (!/^(auth\/v1|rest\/v1|functions\/v1|storage\/v1)\//.test(path)) return null;
+  if (!/^(auth\/v1|rest\/v1|functions\/v1)\//.test(path)) return null;
   if (path.startsWith("functions/v1/") && path !== "functions/v1/clever-processor") return null;
   return path;
 }
