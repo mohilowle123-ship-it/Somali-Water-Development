@@ -5,7 +5,7 @@
 - Web clients remain supported.
 - User JWTs are forwarded to Supabase; database RLS remains the authorization boundary.
 - The gateway uses the project's public legacy anon key from the Edge Function runtime. It does not use the service-role key.
-- Only Auth, REST, Storage and the existing `clever-processor` Edge Function routes are proxied. Realtime WebSocket remains on the Supabase Realtime endpoint.
+- Only Auth, REST and the existing `clever-processor` Edge Function routes are proxied. Realtime WebSocket remains on the Supabase Realtime endpoint.
 
 ## Required staged rollout
 1. Build and test Android 1.9.4 and the updated web client.
