@@ -570,6 +570,7 @@ class MainActivity : Activity() {
         val stream=if(code in 200..299) conn.inputStream else conn.errorStream
         val raw=stream.bufferedReader().use { it.readText() }
         conn.disconnect()
+        if(code == 426 && raw.contains("SWD_APP_UPDATE_REQUIRED")) throw IllegalStateException("App-kan waa duug. Fadlan cusboonaysii SOM WATER APP ilaa Version 1.9.4 (VersionCode 14).")
         if(code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
         return raw
     }
