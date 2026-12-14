@@ -76,7 +76,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   if (!supabaseUrl || !publishableKey) return jsonResponse(503, { ok: false, code: "SWD_GATEWAY_NOT_CONFIGURED", error: "Gateway publishable-key configuration is incomplete." });
 
   const upstreamHeaders = new Headers();
-  for (const name of ["authorization", "content-type", "accept", "prefer", "range", "accept-profile", "content-profile", "x-client-info"]) {
+  for (const name of ["authorization", "content-type", "accept", "prefer", "range", "accept-profile", "content-profile", "cache-control", "x-upsert", "x-file-size", "x-metadata", "content-range", "x-client-info"]) {
     const value = request.headers.get(name);
     if (value) upstreamHeaders.set(name, value);
   }
@@ -88,7 +88,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   try {
     const upstream = await fetch(target, { method, headers: upstreamHeaders, body, redirect: "manual" });
     const responseHeaders = new Headers();
-    for (const name of ["content-type", "content-range", "range", "etag", "last-modified", "cache-control", "preference-applied"]) {
+    for (const name of ["content-type", "content-range", "range", "etag", "last-modified", "cache-control", "preference-applied", "content-length", "x-total-count"]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
