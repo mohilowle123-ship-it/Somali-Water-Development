@@ -63,15 +63,21 @@ export async function handleRequest(request: Request): Promise<Response> {
   if (!path) return jsonResponse(404, { ok: false, code: "SWD_ROUTE_NOT_ALLOWED", error: "Requested API route is not available through this gateway." });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  if (!supabaseUrl || !anonKey) return jsonResponse(503, { ok: false, code: "SWD_GATEWAY_NOT_CONFIGURED", error: "Gateway configuration is incomplete." });
+  let publishableKey: string | undefined;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+    publishableKey = typeof keys.default === "string" ? keys.default : undefined;
+  } catch {
+    publishableKey = undefined;
+  }
+  if (!supabaseUrl || !publishableKey) return jsonResponse(503, { ok: false, code: "SWD_GATEWAY_NOT_CONFIGURED", error: "Gateway publishable-key configuration is incomplete." });
 
   const upstreamHeaders = new Headers();
   for (const name of ["authorization", "content-type", "accept", "prefer", "range", "accept-profile", "content-profile", "x-client-info"]) {
     const value = request.headers.get(name);
     if (value) upstreamHeaders.set(name, value);
   }
-  upstreamHeaders.set("apikey", anonKey);
+  upstreamHeaders.set("apikey", publishableKey);
 
   const target = supabaseUrl.replace(/\/$/, "") + "/" + path + new URL(request.url).search;
   const method = request.method.toUpperCase();
