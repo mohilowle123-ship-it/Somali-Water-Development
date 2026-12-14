@@ -22,9 +22,9 @@ jobs:
         run: |
           set +e
           PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          API_KEY="$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+' index.html | head -n 1)"
           if [ -z "$API_KEY" ]; then
-            echo "AUTH_DIAGNOSTIC: no publishable key found in index.html"
+            echo "AUTH_DIAGNOSTIC: no supported public Supabase API key found in index.html"
             exit 1
           fi
           check_endpoint() {
@@ -57,7 +57,7 @@ jobs:
         run: |
           set +e
           PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
+          API_KEY="$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+' index.html | head -n 1)"
           CODE="$(curl --connect-timeout 10 --max-time 20 -sS -X POST "$PROJECT_URL/auth/v1/token?grant_type=password" -H "apikey: $API_KEY" -H "Content-Type: application/json" --data '{"email":"swd-diagnostic-nonexistent-20261209@example.invalid","password":"not-a-real-password"}' -o /tmp/swd-auth-response -w '%{http_code}' 2>/tmp/swd-auth-curl-error)"
           echo "DUMMY_PASSWORD_AUTH_HTTP_STATUS=$CODE"
           python3 - <<'PY'
