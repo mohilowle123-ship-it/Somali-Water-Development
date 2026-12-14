@@ -1,6 +1,6 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, prefer, range, accept-profile, content-profile, x-swd-client-platform, x-swd-app-id, x-swd-app-version-code, x-swd-app-version-name",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, prefer, range, accept-profile, content-profile, cache-control, x-upsert, x-file-size, x-metadata, content-range, x-swd-client-platform, x-swd-app-id, x-swd-app-version-code, x-swd-app-version-name",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD",
   "Access-Control-Max-Age": "86400",
 };
@@ -33,7 +33,7 @@ export function upstreamPath(pathname: string): string | null {
   if (at < 0) return null;
   const path = pathname.slice(at + marker.length);
   if (!path || path.startsWith("functions/v1/swd-version-gateway")) return null;
-  if (!/^(auth\/v1|rest\/v1|functions\/v1)\//.test(path)) return null;
+  if (!/^(auth\/v1|rest\/v1|storage\/v1|functions\/v1)\//.test(path)) return null;
   if (path.startsWith("functions/v1/") && path !== "functions/v1/clever-processor") return null;
   return path;
 }
