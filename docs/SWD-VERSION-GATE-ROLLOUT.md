@@ -4,7 +4,7 @@
 - Android minimum supported version: 1.9.3 / VersionCode 13.
 - Web clients remain supported.
 - User JWTs are forwarded to Supabase; database RLS remains the authorization boundary.
-- The gateway reads the modern publishable key from `SUPABASE_PUBLISHABLE_KEYS` in the Edge Function runtime. It does not use the legacy anon key or a service-role/secret key.
+- The gateway reads the modern publishable key from `APP_PUBLISHABLE_KEYS` in the Edge Function runtime. It does not use the legacy anon key or a service-role/secret key.
 - Only Auth, REST and the existing `clever-processor` Edge Function routes are proxied. Realtime WebSocket remains on the Supabase Realtime endpoint.
 
 ## Required staged rollout
