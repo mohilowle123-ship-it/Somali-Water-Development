@@ -65,7 +65,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   let publishableKey: string | undefined;
   try {
-    const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+    const keys = JSON.parse(Deno.env.get("APP_PUBLISHABLE_KEYS") || "{}");
     publishableKey = typeof keys.default === "string" ? keys.default : undefined;
   } catch {
     publishableKey = undefined;
