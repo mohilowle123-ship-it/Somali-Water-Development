@@ -12,11 +12,11 @@ Deno.test("unknown platform is rejected", () => {
   assertEquals(decision.status, 400);
 });
 
-Deno.test("Android 1.9.3 and older are blocked", () => {
+Deno.test("Android 1.9.2 and older are blocked", () => {
   const headers = new Headers({
     "x-swd-client-platform": "android",
     "x-swd-app-id": "com.swd.callerid",
-    "x-swd-app-version-code": "13",
+    "x-swd-app-version-code": "12",
   });
   const decision = clientDecision(headers);
   assertEquals(decision.allowed, false);
@@ -24,7 +24,17 @@ Deno.test("Android 1.9.3 and older are blocked", () => {
   assertEquals(decision.code, "SWD_APP_UPDATE_REQUIRED");
 });
 
-Deno.test("Android 1.9.4 is accepted", () => {
+Deno.test("Android 1.9.3 is accepted", () => {
+  const headers = new Headers({
+    "x-swd-client-platform": "android",
+    "x-swd-app-id": "com.swd.callerid",
+    "x-swd-app-version-code": "13",
+  });
+  assertEquals(clientDecision(headers).allowed, true);
+});
+
+
+Deno.test("Android 1.9.4 and newer are also accepted", () => {
   const headers = new Headers({
     "x-swd-client-platform": "android",
     "x-swd-app-id": "com.swd.callerid",
