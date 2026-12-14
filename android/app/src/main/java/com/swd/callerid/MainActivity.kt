@@ -55,7 +55,7 @@ class MainActivity : Activity() {
     }
 
     private val supabaseUrl = "https://talceoqilveayzmltprn.supabase.co"
-    private val publishableKey = "sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH"
+    private val publishableKey = "sb_publishable_yP1gWnWD1Xcf2t9Nf1Oemw_BbBNpHJv"
     private val gatewayUrl = "$supabaseUrl/functions/v1/swd-version-gateway"
     private val prefs by lazy { getSharedPreferences("swd", Context.MODE_PRIVATE) }
 
