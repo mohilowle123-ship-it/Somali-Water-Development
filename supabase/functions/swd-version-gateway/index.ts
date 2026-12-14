@@ -5,7 +5,7 @@ const corsHeaders = {
   "Access-Control-Max-Age": "86400",
 };
 
-export const MIN_ANDROID_VERSION_CODE = 14;
+export const MIN_ANDROID_VERSION_CODE = 13;
 export const ANDROID_PACKAGE = "com.swd.callerid";
 
 export function clientDecision(headers: Headers): { allowed: boolean; status: number; code: string; message: string } {
@@ -54,7 +54,7 @@ export async function handleRequest(request: Request): Promise<Response> {
       code: decision.code,
       error: decision.message,
       minimum_version_code: MIN_ANDROID_VERSION_CODE,
-      required_version: "1.9.4",
+      required_version: "1.9.3",
       update_required: decision.code === "SWD_APP_UPDATE_REQUIRED",
     });
   }
