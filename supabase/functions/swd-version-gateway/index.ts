@@ -38,6 +38,15 @@ export function upstreamPath(pathname: string): string | null {
   return path;
 }
 
+export function readPublishableKey(raw: string | undefined): string | undefined {
+  try {
+    const keys = JSON.parse(raw || "{}");
+    return typeof keys.default === "string" && keys.default.startsWith("sb_publishable_") ? keys.default : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -63,13 +72,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   if (!path) return jsonResponse(404, { ok: false, code: "SWD_ROUTE_NOT_ALLOWED", error: "Requested API route is not available through this gateway." });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  let publishableKey: string | undefined;
-  try {
-    const keys = JSON.parse(Deno.env.get("APP_PUBLISHABLE_KEYS") || "{}");
-    publishableKey = typeof keys.default === "string" ? keys.default : undefined;
-  } catch {
-    publishableKey = undefined;
-  }
+  const publishableKey = readPublishableKey(Deno.env.get("APP_PUBLISHABLE_KEYS"));
   if (!supabaseUrl || !publishableKey) return jsonResponse(503, { ok: false, code: "SWD_GATEWAY_NOT_CONFIGURED", error: "Gateway publishable-key configuration is incomplete." });
 
   const upstreamHeaders = new Headers();
