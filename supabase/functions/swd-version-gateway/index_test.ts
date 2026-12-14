@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { clientDecision, upstreamPath } from "./index.ts";
+import { clientDecision, readPublishableKey, upstreamPath } from "./index.ts";
 
 Deno.test("web client is accepted without Android version", () => {
   const headers = new Headers({ "x-swd-client-platform": "web" });
@@ -59,4 +59,14 @@ Deno.test("only approved upstream route families pass", () => {
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/functions/v1/other"), null);
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/evil/path"), null);
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/storage/v1/object"), null);
+});
+
+Deno.test("publishable key secret is read from APP_PUBLISHABLE_KEYS JSON", () => {
+  assertEquals(readPublishableKey('{"default":"sb_publishable_example"}'), "sb_publishable_example");
+});
+
+Deno.test("missing, malformed, or non-publishable key configuration is rejected", () => {
+  assertEquals(readPublishableKey(undefined), undefined);
+  assertEquals(readPublishableKey("not-json"), undefined);
+  assertEquals(readPublishableKey('{"default":"secret_example"}'), undefined);
 });
