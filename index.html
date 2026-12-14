@@ -1271,7 +1271,7 @@ window.loadZoneBillRows = function(){
 
 // ===== SWD ONLINE / SUPABASE INTEGRATION =====
 const SWD_SUPABASE_URL = 'https://talceoqilveayzmltprn.supabase.co';
-const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
+const SWD_SUPABASE_KEY = 'sb_publishable_yP1gWnWD1Xcf2t9Nf1Oemw_BbBNpHJv';
 // All browser/WebView Auth, REST, Storage and Edge Function fetches use the
 // version-aware gateway. Realtime WebSocket traffic remains on Supabase and
 // uses the same public anon key; RLS continues to be enforced upstream.
@@ -1285,7 +1285,7 @@ const SWD_SUPABASE_KEY = 'sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH';
   let request;
   try{request=new Request(input,init);}catch(e){return nativeFetch(input,init);}
   const targetUrl=new URL(request.url);
-  if(targetUrl.origin!==projectOrigin||!/^\/(auth\/v1|rest\/v1|functions\/v1)(\/|$)/.test(targetUrl.pathname)){
+  if(targetUrl.origin!==projectOrigin||!/^\/(auth\/v1|rest\/v1|storage\/v1|functions\/v1)(\/|$)/.test(targetUrl.pathname)){
    return nativeFetch(request);
   }
   const isAndroid=!!window.SWDAndroid;
