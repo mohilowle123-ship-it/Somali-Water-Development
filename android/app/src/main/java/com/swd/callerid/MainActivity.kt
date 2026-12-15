@@ -55,7 +55,8 @@ class MainActivity : Activity() {
     }
 
     private val supabaseUrl = "https://talceoqilveayzmltprn.supabase.co"
-    private val publishableKey = "sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH"
+    private val publishableKey = "sb_publishable_yP1gWnWD1Xcf2t9Nf1Oemw_BbBNpHJv"
+    private val gatewayUrl = "$supabaseUrl/functions/v1/swd-version-gateway"
     private val prefs by lazy { getSharedPreferences("swd", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,6 +272,13 @@ class MainActivity : Activity() {
 
     private inner class SwdAndroidBridge {
         @JavascriptInterface
+        fun getAppVersionCode(): Int = 1
+
+        @JavascriptInterface
+        fun getAppVersionName(): String = "1.0.0"
+
+        @JavascriptInterface
+        fun sendSms
         fun sendSms(number: String, body: String) {
             runOnUiThread { openSmsComposer(number, body) }
         }
@@ -547,16 +555,23 @@ class MainActivity : Activity() {
     private fun requestObject(url: String, body: String, token: String?): JSONObject = JSONObject(http(url, "POST", body, token))
     private fun requestArray(url: String, token: String): JSONArray = JSONArray(http(url, "GET", null, token))
     private fun http(url: String, method: String, body: String?, token: String?): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val original = URL(url)
+        val route = original.path.trimStart('/') + (original.query?.let { "?$it" } ?: "")
+        val conn = URL("$gatewayUrl/$route").openConnection() as HttpURLConnection
         conn.requestMethod=method; conn.connectTimeout=20000; conn.readTimeout=30000
         conn.setRequestProperty("apikey",publishableKey)
         conn.setRequestProperty("Authorization","Bearer " + (token ?: publishableKey))
         conn.setRequestProperty("Content-Type","application/json")
+        conn.setRequestProperty("x-swd-client-platform","android")
+        conn.setRequestProperty("x-swd-app-id",packageName)
+        conn.setRequestProperty("x-swd-app-version-code","1")
+        conn.setRequestProperty("x-swd-app-version-name","1.0.0")
         if(body!=null){ conn.doOutput=true; conn.outputStream.use { it.write(body.toByteArray()) } }
         val code=conn.responseCode
         val stream=if(code in 200..299) conn.inputStream else conn.errorStream
         val raw=stream.bufferedReader().use { it.readText() }
         conn.disconnect()
+        if(code == 426 && raw.contains("SWD_APP_UPDATE_REQUIRED")) throw IllegalStateException("App-kan waa duug. Fadlan rakib SOM WATER APP 1.0.0.")
         if(code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
         return raw
     }
