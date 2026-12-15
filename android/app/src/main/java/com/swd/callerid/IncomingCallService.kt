@@ -156,4 +156,8 @@ class IncomingCallService : CallScreeningService() {
     ).format(value)
 
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
+
+    companion object {
+        private const val CALL_NOTIFICATION_ID = 93051
+    }
 }
