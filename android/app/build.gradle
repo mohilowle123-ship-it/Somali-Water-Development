@@ -2,20 +2,46 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+
 android {
     namespace 'com.swd.callerid'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.swd.callerid'
         minSdk 29
         targetSdk 35
-        versionCode 14
-        versionName '1.9.4'
+        versionCode 15
+        versionName '1.9.5'
     }
+
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('SWD_KEYSTORE_PATH')
+            if (keystorePath != null && !keystorePath.isBlank()) {
+                storeFile file(keystorePath)
+            }
+            storePassword System.getenv('SWD_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('SWD_KEY_ALIAS')
+            keyPassword System.getenv('SWD_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Keep debug signing separate from the permanent release identity.
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = '17'
     }
