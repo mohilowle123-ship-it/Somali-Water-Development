@@ -41,7 +41,7 @@ jobs:
 
       - name: Build signed release APK
         env:
-          SWD_KEYSTORE_PATH: app/swd-release.jks
+          SWD_KEYSTORE_PATH: swd-release.jks
           SWD_KEYSTORE_PASSWORD: ${{ secrets.SWD_KEYSTORE_PASSWORD }}
           SWD_KEY_ALIAS: ${{ secrets.SWD_KEY_ALIAS }}
           SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
