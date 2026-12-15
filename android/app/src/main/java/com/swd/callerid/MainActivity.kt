@@ -278,7 +278,6 @@ class MainActivity : Activity() {
         fun getAppVersionName(): String = "1.0.0"
 
         @JavascriptInterface
-        fun sendSms
         fun sendSms(number: String, body: String) {
             runOnUiThread { openSmsComposer(number, body) }
         }
