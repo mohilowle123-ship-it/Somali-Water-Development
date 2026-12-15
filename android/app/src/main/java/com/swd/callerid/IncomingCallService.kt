@@ -56,7 +56,7 @@ class IncomingCallService : CallScreeningService() {
             val totalDue = moneyRound(previousBalance + charge)
             val remaining = moneyRound(totalDue - paid)
             val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
-            val zone = data.optString("zone", data.optString("Zone", data.optString("ZONE")))
+            val zone = sequenceOf(\n                customer.optString("zone"), customer.optString("Zone"), customer.optString("ZONE"), customer.optString("zoneName"), customer.optString("zone_name"),\n                data.optString("zone"), data.optString("Zone"), data.optString("ZONE"), data.optString("zoneName"), data.optString("zone_name"), data.optString("Zone Name")\n            ).map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
             title = name
             val details = mutableListOf("Tel: $number", "SQN: $sqn")
             if (zone.isNotBlank()) details.add("Zone: $zone")
