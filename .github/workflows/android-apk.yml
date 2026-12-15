@@ -2,6 +2,9 @@ name: Build SOM WATER APP 1.0.0 signed Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - release/som-water-app-new-identity
 
 permissions:
   contents: read
@@ -81,8 +84,10 @@ jobs:
           grep -q "versionCode 1" android/app/build.gradle
           grep -q "versionName '1.0.0'" android/app/build.gradle
           test -s android/app/build/outputs/apk/release/app-release.apk
-          apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
-          apkanalyzer manifest application-id android/app/build/outputs/apk/release/app-release.apk | grep -Fx 'com.swd.somwaterapp'
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          "$BUILD_TOOLS/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          "$BUILD_TOOLS/aapt" dump badging android/app/build/outputs/apk/release/app-release.apk | grep -F "package: name='com.swd.somwaterapp' versionCode='1' versionName='1.0.0'"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
