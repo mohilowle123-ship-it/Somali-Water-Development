@@ -1,0 +1,45 @@
+name: SOM WATER APP 1.0.0 gateway rollout checks
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - 'supabase/functions/swd-version-gateway/**'
+      - '.github/workflows/swd-version-gateway-test.yml'
+  push:
+    branches:
+      - 'release/som-water-app-1.0.0-gateway-rollout'
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - 'supabase/functions/swd-version-gateway/**'
+      - '.github/workflows/swd-version-gateway-test.yml'
+permissions:
+  contents: read
+jobs:
+  gateway-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test gateway allow and deny rules
+        run: deno test --allow-env supabase/functions/swd-version-gateway/index_test.ts
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify standalone identity
+        run: |
+          grep -q "applicationId 'com.swd.somwaterapp'" android/app/build.gradle
+          grep -q "versionCode 1" android/app/build.gradle
+          grep -q "versionName '1.0.0'" android/app/build.gradle
+      - name: Build debug APK
+        run: gradle -p android assembleDebug
