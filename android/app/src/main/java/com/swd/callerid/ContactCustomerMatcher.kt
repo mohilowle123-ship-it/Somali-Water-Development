@@ -52,12 +52,42 @@ object ContactCustomerMatcher {
         }
     }.getOrNull()
 
-    private fun parseSqnZone(label: String): Pair<String, String>? {
-        val zone = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\s*[-_]?\\s*\\d{1,4})(?![A-Z0-9])")
-            .find(label)?.groupValues?.get(1) ?: return null
-        val sqn = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
-            .find(label)?.groupValues?.get(1) ?: return null
-        return Pair(normalizeDigits(sqn), normalizeZone(zone))
+    /**
+     * Extracts SQN + Zone from the phone contact display label.
+     * Supports different orders, separators, and explicit field labels.
+     * Returns (normalized SQN, normalized Zone).
+     */
+    internal fun parseSqnZone(label: String): Pair<String, String>? {
+        // Explicit labels: "Zone UJ SQN 45246", "SQN:45246 Zone:UJ".
+        val zone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*([A-Z]{1,3}\\d{0,3})\\b")
+            .find(label)?.groupValues?.get(1)
+        val sqn = Regex("(?i)\\bsqn\\s*[:=#-]?\\s*(\\d{4,8})\\b")
+            .find(label)?.groupValues?.get(1)
+        if (zone != null && sqn != null) {
+            return Pair(normalizeDigits(sqn), normalizeZone(zone))
+        }
+
+        // Zone first: UJ 45246, UJ-45246, UJ_45246, UJ/45246, UJ45246.
+        val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})[\\s/_\\\\|,:;#-]*(\\d{4,8})(?!\\d)")
+            .find(label)
+        if (zoneFirst != null) {
+            return Pair(
+                normalizeDigits(zoneFirst.groupValues[2]),
+                normalizeZone(zoneFirst.groupValues[1])
+            )
+        }
+
+        // SQN first: 45246 UJ, 45246/UJ, 10536/G36, 9288/D2.
+        val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})[\\s/_\\\\|,:;#-]*([A-Z]{1,3}\\d{0,3})(?![A-Z0-9])")
+            .find(label)
+        if (sqnFirst != null) {
+            return Pair(
+                normalizeDigits(sqnFirst.groupValues[1]),
+                normalizeZone(sqnFirst.groupValues[2])
+            )
+        }
+
+        return null
     }
 
     private fun isAdminDuplicateImport(row: JSONObject): Boolean {

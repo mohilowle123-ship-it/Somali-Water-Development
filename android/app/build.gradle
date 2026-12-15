@@ -8,11 +8,11 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.swd.callerid'
+        applicationId 'com.swd.somwaterapp'
         minSdk 29
         targetSdk 35
-        versionCode 15
-        versionName '1.9.5'
+        versionCode 1
+        versionName '1.0.0'
     }
 
     signingConfigs {

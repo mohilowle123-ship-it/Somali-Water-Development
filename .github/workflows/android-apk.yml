@@ -1,4 +1,4 @@
-name: Build SOM WATER APP signed Android update
+name: Build SOM WATER APP 1.0.0 signed Android APK
 
 on:
   workflow_dispatch:
@@ -73,13 +73,21 @@ jobs:
           SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
         run: gradle -p android assembleRelease
 
-      - name: Verify APK exists
-        run: test -s android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify new app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q "applicationId 'com.swd.somwaterapp'" android/app/build.gradle
+          grep -q "versionCode 1" android/app/build.gradle
+          grep -q "versionName '1.0.0'" android/app/build.gradle
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          apksigner verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          apkanalyzer manifest application-id android/app/build/outputs/apk/release/app-release.apk | grep -Fx 'com.swd.somwaterapp'
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: SOM-WATER-APP-1.9.5-SIGNED
+          name: SOM-WATER-APP-1.0.0-NEW-APP-SIGNED
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
