@@ -37,7 +37,6 @@ class SwdInCallService : InCallService() {
         callbacks[call] = callback
         call.registerCallback(callback)
         showCallBanner(call)
-        // Android's platform in-call UI remains in control; no full-screen Activity is launched.
     }
 
     override fun onCallRemoved(call: Call) {
@@ -93,8 +92,10 @@ class SwdInCallService : InCallService() {
         val row = rows.first()
         val data = row.optJSONObject("customer_data") ?: JSONObject()
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
-        val zone = sequenceOf("zone", "Zone", "ZONE", "zoneName")
-            .map { data.optString(it).trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+        val zone = sequenceOf(
+            row.optString("zone"), row.optString("Zone"), row.optString("ZONE"), row.optString("zoneName"),
+            data.optString("zone"), data.optString("Zone"), data.optString("ZONE"), data.optString("zoneName")
+        ).map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
         val ah = numberValue(data, "ah", "AH", "previousReading", "previous_reading", "oldReading", "old_reading", "akhriskahore", "akhrishore")
         val ad = numberValue(data, "ad", "AD", "currentReading", "current_reading", "lastReading", "last_reading", "reading", "akhriskadambe", "akhrisdambe")
