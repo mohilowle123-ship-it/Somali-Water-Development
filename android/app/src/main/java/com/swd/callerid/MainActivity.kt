@@ -444,7 +444,7 @@ class MainActivity : Activity() {
         if (needed.isNotEmpty()) {
             requestPermissions(needed.toTypedArray(), 45)
         } else {
-            requestFullScreenCallerPermission()
+            Toast.makeText(this, "Oggolaanshaha Caller ID waa diyaar. Wicitaannada waxay ahaanayaan shaashadda telefoonka caadiga ah.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -454,8 +454,18 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 45 && android.os.Build.VERSION.SDK_INT >= 34) {
-            requestFullScreenCallerPermission()
+        if (requestCode == 45) {
+            val contactsGranted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = android.os.Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val phoneGranted = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+            val message = when {
+                !contactsGranted -> "READ_CONTACTS lama oggolaan; Caller ID ma akhrin karo SQN iyo Zone-ka Contacts-ka."
+                !notificationsGranted -> "Notifications lama oggolaan; banner-ka Caller ID ma soo bixi karo ilaa aad oggolaato."
+                !phoneGranted -> "CALL_PHONE lama oggolaan; wicitaan ka bilaabma SOM WATER APP ma shaqayn karo."
+                else -> "Oggolaanshaha Caller ID waa diyaar. Shaashadda telefoonka caadiga ah lama beddelayo."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -474,20 +484,6 @@ class MainActivity : Activity() {
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING))
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 41)
         else requestCallPermission()
-    }
-
-    private fun requestFullScreenCallerPermission() {
-        if (android.os.Build.VERSION.SDK_INT < 34) return
-        val manager = getSystemService(android.app.NotificationManager::class.java)
-        if (manager.canUseFullScreenIntent()) return
-        AlertDialog.Builder(this)
-            .setTitle("Oggolow shaashadda Caller ID")
-            .setMessage("Si magaca macmiilka iyo lacagtiisu uga soo muuqdaan shaashadda marka uu ku soo waco, oggolow full-screen caller notification.")
-            .setNegativeButton("Hadda ma aha", null)
-            .setPositiveButton("Fur Settings") { _, _ ->
-                try { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
-                catch (_: Exception) { Toast.makeText(this, "Ka fur App info > Notifications > Full-screen notifications.", Toast.LENGTH_LONG).show() }
-            }.show()
     }
 
     private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
