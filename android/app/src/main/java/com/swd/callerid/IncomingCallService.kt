@@ -91,7 +91,7 @@ class IncomingCallService : CallScreeningService() {
             .setStyle(Notification.BigTextStyle().bigText(text))
             // Heads-up banner only: never take over the screen or interrupt the dialer UI.
             .setAutoCancel(true)
-        manager.notify(number.hashCode(), notification.build())
+        manager.notify(CALL_NOTIFICATION_ID, notification.build())
     }
 
     // Match incoming numbers against customer phone fields, including records
