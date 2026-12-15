@@ -2,60 +2,49 @@ package com.swd.callerid
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 
+/**
+ * SOM WATER APP holds the dialer role only so Android can deliver outgoing
+ * call state to SwdInCallService. Do not replace the phone app's dial pad or
+ * in-call screen: forward DIAL requests to an installed system dialer.
+ */
 class DialEntryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(28, 32, 28, 24)
+        val number = intent?.data?.schemeSpecificPart.orEmpty()
+        val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+            data = if (number.isBlank()) Uri.parse("tel:") else Uri.fromParts("tel", number, null)
         }
-        root.addView(TextView(this).apply {
-            text = "SOM WATER APP"
-            textSize = 24f
-        })
-        root.addView(TextView(this).apply {
-            text = "Geli lambarka si aad u wacdo. Caller ID-gu wuxuu muujin karaa xogta macmiilka marka wicitaanku bilaabmo."
-            setPadding(0, 16, 0, 16)
-        })
-        val number = EditText(this).apply {
-            hint = "Lambarka telefoonka"
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-            setText(intent?.data?.schemeSpecificPart.orEmpty())
+        val candidates = packageManager.queryIntentActivities(
+            dialIntent,
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
+        val systemDialer = candidates
+            .asSequence()
+            .mapNotNull { it.activityInfo }
+            .firstOrNull { it.packageName != packageName }
+
+        if (systemDialer == null) {
+            Toast.makeText(
+                this,
+                "App-ka telefoonka caadiga ah lama helin. Ka dooro Phone app gudaha Settings > Default apps.",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+            return
         }
-        root.addView(number)
-        root.addView(Button(this).apply {
-            text = "WAC"
-            setOnClickListener {
-                val value = number.text.toString().trim()
-                if (value.isBlank()) {
-                    Toast.makeText(this@DialEntryActivity, "Geli lambarka telefoonka.", Toast.LENGTH_SHORT).show()
-                } else {
-                    try {
-                        startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", value, null)))
-                        finish()
-                    } catch (_: SecurityException) {
-                        Toast.makeText(this@DialEntryActivity, "Oggolow Phone permission si aad u wacdo.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "FUR SOM WATER APP"
-            setOnClickListener {
-                startActivity(Intent(this@DialEntryActivity, MainActivity::class.java))
-                finish()
-            }
-        })
-        setContentView(root)
+
+        try {
+            dialIntent.setClassName(systemDialer.packageName, systemDialer.name)
+            startActivity(dialIntent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Furaha telefoonka lama furi karin. Hubi Phone app-ka.", Toast.LENGTH_LONG).show()
+        } finally {
+            finish()
+        }
     }
 }
