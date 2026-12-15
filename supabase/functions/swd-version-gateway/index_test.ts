@@ -52,8 +52,11 @@ Deno.test("wrong Android package is rejected", () => {
   assertEquals(clientDecision(headers).status, 403);
 });
 
-Deno.test("only approved upstream route families pass", () => {
+Deno.test("only approved upstream route families pass for full and function-relative paths", () => {
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/rest/v1/swd_customers"), "rest/v1/swd_customers");
+  assertEquals(upstreamPath("/swd-version-gateway/rest/v1/swd_customers"), "rest/v1/swd_customers");
+  assertEquals(upstreamPath("/swd-version-gateway/auth/v1/token"), "auth/v1/token");
+  assertEquals(upstreamPath("/swd-version-gateway/storage/v1/object"), "storage/v1/object");
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/auth/v1/token"), "auth/v1/token");
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/functions/v1/clever-processor"), "functions/v1/clever-processor");
   assertEquals(upstreamPath("/functions/v1/swd-version-gateway/functions/v1/other"), null);
