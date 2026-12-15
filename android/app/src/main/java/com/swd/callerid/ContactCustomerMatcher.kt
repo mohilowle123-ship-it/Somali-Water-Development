@@ -52,12 +52,49 @@ object ContactCustomerMatcher {
         }
     }.getOrNull()
 
-    private fun parseSqnZone(label: String): Pair<String, String>? {
-        val zone = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\s*[-_]?\\s*\\d{1,4})(?![A-Z0-9])")
-            .find(label)?.groupValues?.get(1) ?: return null
-        val sqn = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
-            .find(label)?.groupValues?.get(1) ?: return null
-        return Pair(normalizeDigits(sqn), normalizeZone(zone))
+    /**
+     * Reads the SQN/Zone pair from the saved phone-contact label.
+     *
+     * Supported formats include:
+     *   UJ 45246, UJ-45246, UJ_45246
+     *   10536/G36 and G36/10536
+     *   D2/9288 and 9288/D2
+     *
+     * The returned pair is always (normalized SQN, normalized Zone).
+     */
+    internal fun parseSqnZone(label: String): Pair<String, String>? {
+        // New preferred format: zone first, followed by a space, hyphen, or underscore.
+        // Requiring 4-8 SQN digits avoids mistaking short zone suffixes such as G36 for SQN.
+        val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3})[\\s_-]+(\\d{4,8})(?!\\d)")
+            .find(label)
+        if (zoneFirst != null) {
+            return Pair(
+                normalizeDigits(zoneFirst.groupValues[2]),
+                normalizeZone(zoneFirst.groupValues[1])
+            )
+        }
+
+        // Legacy format: SQN/Zone, e.g. 10536/G36 or 9288/D2.
+        val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})\\s*[/\\\\|]\\s*([A-Z]{1,3}\\d{1,4})(?![A-Z0-9])")
+            .find(label)
+        if (sqnFirst != null) {
+            return Pair(
+                normalizeDigits(sqnFirst.groupValues[1]),
+                normalizeZone(sqnFirst.groupValues[2])
+            )
+        }
+
+        // Legacy format: Zone/SQN, e.g. G36/10536 or D2/9288.
+        val zoneSlashSqn = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{1,4})\\s*[/\\\\|]\\s*(\\d{4,8})(?!\\d)")
+            .find(label)
+        if (zoneSlashSqn != null) {
+            return Pair(
+                normalizeDigits(zoneSlashSqn.groupValues[2]),
+                normalizeZone(zoneSlashSqn.groupValues[1])
+            )
+        }
+
+        return null
     }
 
     private fun isAdminDuplicateImport(row: JSONObject): Boolean {
