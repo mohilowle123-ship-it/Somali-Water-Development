@@ -28,11 +28,19 @@ export function clientDecision(headers: Headers): { allowed: boolean; status: nu
 }
 
 export function upstreamPath(pathname: string): string | null {
-  const marker = "/functions/v1/swd-version-gateway/";
-  const at = pathname.indexOf(marker);
-  if (at < 0) return null;
-  const path = pathname.slice(at + marker.length);
-  if (!path || path.startsWith("functions/v1/swd-version-gateway")) return null;
+  // Supabase Edge Runtime versions may expose either the full external path
+  // (/functions/v1/<name>/...) or the function-relative path (/<name>/...).
+  // Accept both forms so nested Auth/REST/Storage routes do not return 404.
+  const markers = ["/functions/v1/swd-version-gateway/", "/swd-version-gateway/"];
+  let path: string | null = null;
+  for (const marker of markers) {
+    const at = pathname.lastIndexOf(marker);
+    if (at >= 0) {
+      path = pathname.slice(at + marker.length);
+      break;
+    }
+  }
+  if (!path) return null;
   if (!/^(auth\/v1|rest\/v1|storage\/v1|functions\/v1)\//.test(path)) return null;
   if (path.startsWith("functions/v1/") && path !== "functions/v1/clever-processor") return null;
   return path;
