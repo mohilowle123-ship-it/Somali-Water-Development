@@ -3,6 +3,9 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 android {
+    buildFeatures {
+        buildConfig true
+    }
     namespace 'com.swd.callerid'
     compileSdk 35
     defaultConfig {
