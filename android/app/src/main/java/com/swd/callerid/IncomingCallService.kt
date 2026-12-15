@@ -7,7 +7,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.os.Build
-import android.app.role.RoleManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -18,11 +17,6 @@ class IncomingCallService : CallScreeningService() {
         val response = CallResponse.Builder().setDisallowCall(false).setRejectCall(false).setSkipCallLog(false).setSkipNotification(false).build()
         respondToCall(details, response)
         if (number.isBlank()) return
-        if (Build.VERSION.SDK_INT >= 29) {
-            val roles = getSystemService(RoleManager::class.java)
-            if (roles != null && roles.isRoleHeld(RoleManager.ROLE_DIALER)) return
-        }
-
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
         val matches = ContactCustomerMatcher.findMatches(this, number, customers)
@@ -88,13 +82,6 @@ class IncomingCallService : CallScreeningService() {
             text = "Tel: $number • SQN: $sqns • Diiwaanno badan ayaa lambarkan wadaaga; hubi Zone-ka."
         }
 
-        val detailIntent = android.content.Intent(this, IncomingCallActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("caller_title", title)
-            putExtra("caller_details", text)
-        }
-        val fullScreen = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         notification.setSmallIcon(android.R.drawable.sym_call_incoming)
             .setCategory(Notification.CATEGORY_CALL)
@@ -102,8 +89,7 @@ class IncomingCallService : CallScreeningService() {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(fullScreen)
-            .setFullScreenIntent(fullScreen, true)
+            // Heads-up banner only: never take over the screen or interrupt the dialer UI.
             .setAutoCancel(true)
         manager.notify(number.hashCode(), notification.build())
     }
