@@ -39,6 +39,32 @@ jobs:
           test -s android/app/swd-release.jks
           echo "SWD signing keystore decoded successfully."
 
+      - name: Verify GitHub signing credentials safely
+        shell: bash
+        env:
+          SWD_KEYSTORE_PASSWORD: ${{ secrets.SWD_KEYSTORE_PASSWORD }}
+          SWD_KEY_ALIAS: ${{ secrets.SWD_KEY_ALIAS }}
+          SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -s android/app/swd-release.jks
+          VERIFY_KEYSTORE="$RUNNER_TEMP/swd-signing-verify-copy.jks"
+          cp android/app/swd-release.jks "$VERIFY_KEYSTORE"
+          trap 'rm -f "$VERIFY_KEYSTORE"' EXIT
+          export SWD_VERIFY_NEW_PASSWORD='Temporary-Validation-Only-9274'
+          if keytool -keypasswd \
+            -alias "$SWD_KEY_ALIAS" \
+            -keystore "$VERIFY_KEYSTORE" \
+            -storepass:env SWD_KEYSTORE_PASSWORD \
+            -keypass:env SWD_KEY_PASSWORD \
+            -new "$SWD_VERIFY_NEW_PASSWORD" \
+            >/dev/null 2>&1; then
+            echo "GitHub-injected store password, alias, and private-key password validated."
+          else
+            echo "::error::Signing credential validation failed. Check the GitHub Actions secret values and their exact whitespace; no secret values were printed."
+            exit 1
+          fi
+
       - name: Build signed release APK
         env:
           SWD_KEYSTORE_PATH: swd-release.jks
