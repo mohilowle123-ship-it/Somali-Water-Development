@@ -1,81 +1,62 @@
-name: Build SWD Android APK
+name: Build SOM WATER APP signed Android update
+
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Diagnose SWD authentication backend
+
+      - name: Check signing secrets
         shell: bash
+        env:
+          SWD_KEYSTORE_BASE64: ${{ secrets.SWD_KEYSTORE_BASE64 }}
+          SWD_KEYSTORE_PASSWORD: ${{ secrets.SWD_KEYSTORE_PASSWORD }}
+          SWD_KEY_ALIAS: ${{ secrets.SWD_KEY_ALIAS }}
+          SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
         run: |
-          set +e
-          PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
-          if [ -z "$API_KEY" ]; then
-            echo "AUTH_DIAGNOSTIC: no publishable key found in index.html"
-            exit 1
-          fi
-          check_endpoint() {
-            LABEL="$1"
-            URL="$2"
-            CODE="$(curl --connect-timeout 10 --max-time 20 -sS -o /tmp/swd-response -w '%{http_code}' "$URL" -H "apikey: $API_KEY" 2>/tmp/swd-curl-error)"
-            echo "$LABEL HTTP_STATUS=$CODE"
-            if [ -s /tmp/swd-curl-error ]; then
-              cat /tmp/swd-curl-error
-            fi
-            if [ "$CODE" != "000" ]; then
-              python3 - <<'PY'
-          import json
-          try:
-              d=json.load(open('/tmp/swd-response'))
-              if isinstance(d,dict):
-                  for k in ("message","msg","error","error_description","code"):
-                      if isinstance(d.get(k),str): print(k.upper()+"="+d[k][:240])
-                  print("RESPONSE_FIELDS="+",".join(sorted(d.keys())[:20]))
-          except Exception:
-              print("RESPONSE_BODY_NOT_JSON")
-          PY
-            fi
-          }
-          check_endpoint "AUTH_SETTINGS" "$PROJECT_URL/auth/v1/settings"
-          check_endpoint "REST_API" "$PROJECT_URL/rest/v1/"
-          check_endpoint "ADMIN_FUNCTION" "$PROJECT_URL/functions/v1/clever-processor"
-      - name: Verify password-auth API key handling (dummy account only)
-        shell: bash
-        run: |
-          set +e
-          PROJECT_URL="https://talceoqilveayzmltprn.supabase.co"
-          API_KEY="$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" index.html | head -n 1)"
-          CODE="$(curl --connect-timeout 10 --max-time 20 -sS -X POST "$PROJECT_URL/auth/v1/token?grant_type=password" -H "apikey: $API_KEY" -H "Content-Type: application/json" --data '{"email":"swd-diagnostic-nonexistent-20261209@example.invalid","password":"not-a-real-password"}' -o /tmp/swd-auth-response -w '%{http_code}' 2>/tmp/swd-auth-curl-error)"
-          echo "DUMMY_PASSWORD_AUTH_HTTP_STATUS=$CODE"
-          python3 - <<'PY'
-          import json
-          try:
-              d=json.load(open('/tmp/swd-auth-response'))
-              for k in ("error","error_code","msg","message","code"):
-                  if isinstance(d.get(k),str): print(k.upper()+"="+d[k][:240])
-              print("RESPONSE_FIELDS="+",".join(sorted(d.keys())[:20]))
-          except Exception:
-              print("RESPONSE_BODY_NOT_JSON")
-          PY
-          if [ -s /tmp/swd-auth-curl-error ]; then cat /tmp/swd-auth-curl-error; fi
-      - name: Build debug APK
-        run: gradle -p android assembleDebug
-      - name: Upload APK
+          set -euo pipefail
+          test -n "$SWD_KEYSTORE_BASE64" || { echo "Missing SWD_KEYSTORE_BASE64"; exit 1; }
+          test -n "$SWD_KEYSTORE_PASSWORD" || { echo "Missing SWD_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$SWD_KEY_ALIAS" || { echo "Missing SWD_KEY_ALIAS"; exit 1; }
+          test -n "$SWD_KEY_PASSWORD" || { echo "Missing SWD_KEY_PASSWORD"; exit 1; }
+          mkdir -p android/app
+          printf '%s' "$SWD_KEYSTORE_BASE64" | base64 --decode > android/app/swd-release.jks
+          test -s android/app/swd-release.jks
+          echo "SWD signing keystore decoded successfully."
+
+      - name: Build signed release APK
+        env:
+          SWD_KEYSTORE_PATH: swd-release.jks
+          SWD_KEYSTORE_PASSWORD: ${{ secrets.SWD_KEYSTORE_PASSWORD }}
+          SWD_KEY_ALIAS: ${{ secrets.SWD_KEY_ALIAS }}
+          SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
+        run: gradle -p android assembleRelease
+
+      - name: Verify APK exists
+        run: test -s android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: SWD-Caller-ID-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: SOM-WATER-APP-1.9.5-SIGNED
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f android/app/swd-release.jks
