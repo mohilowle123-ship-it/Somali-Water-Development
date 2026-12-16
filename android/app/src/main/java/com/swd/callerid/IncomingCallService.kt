@@ -26,7 +26,7 @@ class IncomingCallService : CallScreeningService() {
         val prefs = getSharedPreferences("swd", Context.MODE_PRIVATE)
         val customers = prefs.getString("customers_json", "[]") ?: "[]"
         val matches = ContactCustomerMatcher.findMatches(this, number, customers)
-        if (matches.isEmpty()) return
+        if (matches.size != 1) return
 
         val channelId = "swd_calls"
         val manager = getSystemService(NotificationManager::class.java)
@@ -93,7 +93,7 @@ class IncomingCallService : CallScreeningService() {
             putExtra("caller_title", title)
             putExtra("caller_details", text)
         }
-        val fullScreen = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
+        val detailPendingIntent = android.app.PendingIntent.getActivity(this, number.hashCode(), detailIntent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         notification.setSmallIcon(android.R.drawable.sym_call_incoming)
@@ -102,8 +102,7 @@ class IncomingCallService : CallScreeningService() {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(fullScreen)
-            .setFullScreenIntent(fullScreen, true)
+            .setContentIntent(detailPendingIntent)
             .setAutoCancel(true)
         manager.notify(number.hashCode(), notification.build())
     }
