@@ -12,8 +12,7 @@ object ContactCustomerMatcher {
     private const val IMPORTED_AT = "2026-12-12 10:52:03"
 
     fun findMatches(context: Context, number: String, customerJson: String): List<JSONObject> {
-        val label = contactLabel(context, number) ?: return emptyList()
-        val pair = parseSqnZone(label) ?: return emptyList()
+        val pair = contactPair(context, number) ?: return emptyList()
         return runCatching {
             val rows = JSONArray(customerJson)
             val matches = mutableListOf<JSONObject>()
@@ -24,23 +23,26 @@ object ContactCustomerMatcher {
                 val sqn = row.optString("sqn").ifBlank {
                     data.optString("SQN", data.optString("sqn"))
                 }
-                val zone = data.optString("zone").ifBlank {
-                    data.optString("Zone", data.optString("ZONE", data.optString("zoneName")))
-                }
+                val zone = sequenceOf("zone", "Zone", "ZONE", "zoneName")
+                    .map { data.optString(it).trim() }
+                    .firstOrNull { it.isNotBlank() }.orEmpty()
                 if (normalizeDigits(sqn) == pair.first && normalizeZone(zone) == pair.second) {
                     matches.add(row)
                 }
             }
-            matches
+            // Do not expose financial details when the same SQN + Zone pair
+            // resolves to multiple owners/records. Ambiguous identity is ignored.
+            if (matches.size == 1) matches else emptyList()
         }.getOrElse { emptyList() }
     }
 
-    private fun contactLabel(context: Context, number: String): String? = runCatching {
+    private fun contactPair(context: Context, number: String): Pair<String, String>? = runCatching {
         if (number.isBlank()) return@runCatching null
         val uri = Uri.withAppendedPath(
             ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
             Uri.encode(number)
         )
+        val labels = mutableSetOf<Pair<String, String>>()
         context.contentResolver.query(
             uri,
             arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
@@ -48,16 +50,52 @@ object ContactCustomerMatcher {
             null,
             null
         )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0)?.trim()?.takeIf { it.isNotBlank() } else null
+            val column = cursor.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
+            if (column >= 0) {
+                while (cursor.moveToNext()) {
+                    val label = cursor.getString(column)?.trim().orEmpty()
+                    parseSqnZone(label)?.let { labels.add(it) }
+                }
+            }
         }
+        // Multiple contact cards for one number are acceptable only when they
+        // agree on the exact same normalized Zone + SQN pair.
+        labels.singleOrNull()
     }.getOrNull()
 
-    private fun parseSqnZone(label: String): Pair<String, String>? {
-        val zone = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\s*[-_]?\\s*\\d{1,4})(?![A-Z0-9])")
-            .find(label)?.groupValues?.get(1) ?: return null
-        val sqn = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
-            .find(label)?.groupValues?.get(1) ?: return null
-        return Pair(normalizeDigits(sqn), normalizeZone(zone))
+    /**
+     * Extract (normalized SQN, normalized Zone) from a saved contact label.
+     * Accepts UJ 45246, UJ-45246, UJ_45246, UJ/45246, UJ45246,
+     * 45246 UJ, 45246/UJ, 10536/G36, 9288/D2 and explicit field labels.
+     */
+    internal fun parseSqnZone(label: String): Pair<String, String>? {
+        val explicitZone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*([A-Z]{1,3}\\d{0,3})\\b")
+            .find(label)?.groupValues?.get(1)
+        val explicitSqn = Regex("(?i)\\bsqn\\s*[:=#-]?\\s*(\\d{4,8})\\b")
+            .find(label)?.groupValues?.get(1)
+        if (explicitZone != null && explicitSqn != null) {
+            return Pair(normalizeDigits(explicitSqn), normalizeZone(explicitZone))
+        }
+
+        val separators = "[\\s/_\\\\|,:;#-]*"
+        val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})$separators(\\d{4,8})(?!\\d)")
+            .find(label)
+        if (zoneFirst != null) {
+            return Pair(
+                normalizeDigits(zoneFirst.groupValues[2]),
+                normalizeZone(zoneFirst.groupValues[1])
+            )
+        }
+
+        val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})$separators([A-Z]{1,3}\\d{0,3})(?![A-Z0-9])")
+            .find(label)
+        if (sqnFirst != null) {
+            return Pair(
+                normalizeDigits(sqnFirst.groupValues[1]),
+                normalizeZone(sqnFirst.groupValues[2])
+            )
+        }
+        return null
     }
 
     private fun isAdminDuplicateImport(row: JSONObject): Boolean {
