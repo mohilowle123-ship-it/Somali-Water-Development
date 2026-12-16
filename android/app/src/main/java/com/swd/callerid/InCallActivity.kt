@@ -13,6 +13,7 @@ import android.telecom.Call
 import android.telecom.VideoProfile
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -60,6 +61,12 @@ class InCallActivity : Activity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
+        // Keep the call card compact at the top and prevent a stale dial-pad
+        // keyboard from covering it on devices with aggressive dialer skins.
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        )
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -115,6 +122,13 @@ class InCallActivity : Activity() {
         root.addView(rejectButton)
         root.addView(endButton)
         setContentView(root)
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(520))
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.attributes = window.attributes.apply {
+            gravity = Gravity.TOP
+            y = dp(24)
+            dimAmount = 0.16f
+        }
         renderCall()
     }
 
@@ -145,7 +159,7 @@ class InCallActivity : Activity() {
 
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         val customer = findCustomer(number)
-        titleView.text = customer?.title ?: "Macmiil aan la aqoonsan"
+        titleView.text = customer?.title ?: "SOM WATER APP"
         stateView.text = when (call.state) {
             Call.STATE_RINGING -> "Wicitaan soo socda"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> "Wicitaan baxaya • sugaya jawaab"
@@ -156,11 +170,7 @@ class InCallActivity : Activity() {
         }
 
         cardView.removeAllViews()
-        if (customer == null) {
-            addSectionTitle("XOGTA WICITAANKA")
-            addInfoLine("TELEFOON", number.ifBlank { "Lambar qarsoon" })
-            addInfoLine("AQOONSIGA MACMIILKA", "SQN + Zone lagama helin Contact-ka.")
-        } else {
+        if (customer != null) {
             addSectionTitle("MACLUUMAADKA MACMIILKA")
             addInfoLine("CINWAAN", customer.address.ifBlank { "—" })
             addInfoLine("TELEFOON", customer.phone.ifBlank { number.ifBlank { "—" } })
