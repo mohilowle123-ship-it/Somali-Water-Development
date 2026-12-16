@@ -47,19 +47,25 @@ class IncomingCallService : CallScreeningService() {
                 ?: latestBill?.let { numberValue(it, "billed") }
                 ?: moneyRound(difference * 1.70)
             val generationStart = latestBill?.optString("date").orEmpty().ifBlank { data.optString("adTime") }.take(10)
-            val paid = generationPaid(prefs.getString("payments_json", "[]") ?: "[]", data.optJSONArray("payments") ?: JSONArray(), ownerId, sqn, generationStart)
-            val storedBilled = numberValue(data, "billed") ?: 0.0
-            val storedPaid = numberValue(data, "paid") ?: 0.0
-            val storedBalance = moneyRound(storedBilled - storedPaid)
-            val hh = numberValue(data, "HH", "hhAdjustment", "hh")
-            val previousBalance = hh ?: numberValue(data, "lastGenerationPreviousBalance") ?: (storedBalance - charge + paid)
-            val totalDue = moneyRound(previousBalance + charge)
-            val remaining = moneyRound(totalDue - paid)
-            val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
             val zone = sequenceOf(
                 customer.optString("zone"), customer.optString("Zone"), customer.optString("ZONE"), customer.optString("zoneName"), customer.optString("zone_name"),
                 data.optString("zone"), data.optString("Zone"), data.optString("ZONE"), data.optString("zoneName"), data.optString("zone_name"), data.optString("Zone Name")
             ).map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
+            val paid = generationPaid(
+                prefs.getString("payments_json", "[]") ?: "[]",
+                data.optJSONArray("payments") ?: JSONArray(),
+                ownerId, sqn, zone, generationStart
+            )
+            val storedBilled = numberValue(data, "billed") ?: 0.0
+            val storedPaid = numberValue(data, "paid") ?: 0.0
+            val storedBalance = moneyRound(storedBilled - storedPaid)
+            // HH is an adjustment, not the previous-generation RESTO.
+            val previousBalance = numberValue(
+                data, "lastGenerationPreviousBalance", "previousBalance", "previous_balance", "resto", "RESTO"
+            ) ?: (storedBalance - charge + paid)
+            val totalDue = moneyRound(previousBalance + charge)
+            val remaining = moneyRound(totalDue - paid)
+            val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
             title = name
             val details = mutableListOf("Tel: $number", "SQN: $sqn")
             if (zone.isNotBlank()) details.add("Zone: $zone")
@@ -119,13 +125,15 @@ class IncomingCallService : CallScreeningService() {
 
     private fun normalizePhone(value: String): String = value.filter(Char::isDigit).trimStart('0')
 
-    private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, generationStart: String): Double {
+    private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, zone: String, generationStart: String): Double {
         var total = 0.0
         val ledger = JSONArray(ledgerJson)
         for (i in 0 until ledger.length()) {
             val payment = ledger.optJSONObject(i) ?: continue
+            val paymentZone = payment.optString("zone").ifBlank { payment.optString("Zone") }
             if (payment.optString("customer_owner_id") != ownerId ||
                 normalizeSqn(payment.optString("customer_sqn")) != normalizeSqn(sqn) ||
+                (paymentZone.isNotBlank() && normalizeZone(paymentZone) != normalizeZone(zone)) ||
                 payment.optBoolean("cancelled", false)) continue
             val date = payment.optString("payment_date").ifBlank { payment.optString("created_at") }.take(10)
             if (generationStart.isNotBlank() && date < generationStart) continue
@@ -153,6 +161,7 @@ class IncomingCallService : CallScreeningService() {
     private fun moneyRound(value: Double): Double = kotlin.math.round(value * 100.0) / 100.0
 
     private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun normalizeZone(value: String): String = value.uppercase().filter(Char::isLetterOrDigit)
     private fun meter(value: Double): String = java.text.DecimalFormat(
         "#,##0.##",
         java.text.DecimalFormatSymbols(Locale.US)
