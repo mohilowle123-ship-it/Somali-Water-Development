@@ -12,13 +12,13 @@ object ContactCustomerMatcher {
     private const val IMPORTED_AT = "2026-12-12 10:52:03"
 
     fun findMatches(context: Context, number: String, customerJson: String): List<JSONObject> {
-        val pairs = contactLabels(context, number)
-            .mapNotNull(::parseSqnZone)
-            .distinct()
-        if (pairs.isEmpty()) return emptyList()
+        val pairs = contactLabels(context, number).mapNotNull(::parseSqnZone).distinct()
+        // A phone number with conflicting saved Zone/SQN labels is ambiguous.
+        if (pairs.size != 1) return emptyList()
+        val pair = pairs.single()
         return runCatching {
             val rows = JSONArray(customerJson)
-            val matches = linkedMapOf<String, JSONObject>()
+            val matches = mutableListOf<JSONObject>()
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
                 if (isAdminDuplicateImport(row)) continue
@@ -33,19 +33,18 @@ object ContactCustomerMatcher {
                     data.optString("zone"), data.optString("Zone"), data.optString("ZONE"),
                     data.optString("zoneName"), data.optString("zone_name"), data.optString("Zone Name")
                 )
-                val normalizedSqn = normalizeDigits(sqn)
-                val normalizedZone = normalizeZone(zone)
-                if (pairs.any { it.first == normalizedSqn && it.second == normalizedZone }) {
-                    val identity = row.optString("owner_id") + "|" + normalizedSqn + "|" + normalizedZone
-                    matches[identity] = row
+                if (normalizeDigits(sqn) == pair.first && normalizeZone(zone) == pair.second) {
+                    matches.add(row)
                 }
             }
-            matches.values.toList()
+            // Do not choose arbitrarily when the same Zone + SQN belongs to
+            // multiple customer rows/owners. This prevents financial-data mixing.
+            if (matches.size == 1) matches else emptyList()
         }.getOrElse { emptyList() }
     }
 
-    // A number may be saved more than once in Google/phone contacts. Read every
-    // matching contact label instead of trusting only the first PhoneLookup row.
+    // Read every phone-contact label. Duplicate cards are safe only when they
+    // agree on the same normalized Zone + SQN pair.
     private fun contactLabels(context: Context, number: String): List<String> = runCatching {
         if (number.isBlank()) return@runCatching emptyList()
         val uri = Uri.withAppendedPath(
@@ -71,18 +70,35 @@ object ContactCustomerMatcher {
     }.getOrElse { emptyList() }
 
     internal fun parseSqnZone(label: String): Pair<String, String>? {
-        // Normalize Arabic/other decimal digits before applying ASCII digit patterns.
         val normalized = normalizeLabelDigits(label)
-        val zone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*([A-Z]{1,3}\\d{0,3})\\b")
+
+        // Explicit labels: Zone UJ SQN 45246; SQN:45246 Zone:UJ.
+        val explicitZone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*([A-Z]{1,3}\\d{0,3})\\b")
             .find(normalized)?.groupValues?.get(1)
-        val sqn = Regex("(?i)\\bsqn\\s*[:=#-]?\\s*(\\d{4,8})\\b")
+        val explicitSqn = Regex("(?i)\\b(?:sqn|id)\\s*[:=#-]?\\s*(\\d{4,8})\\b")
             .find(normalized)?.groupValues?.get(1)
-        if (zone != null && sqn != null) {
-            return Pair(normalizeDigits(sqn), normalizeZone(zone))
+        if (explicitZone != null && explicitSqn != null) {
+            return Pair(normalizeDigits(explicitSqn), normalizeZone(explicitZone))
         }
 
-        // Prefer a SQN-first pair where the zone follows a clear separator:
-        // 10536/G36, 9288-D2, 45246\\UJ.
+        // Legacy contact format: G22 ID 43429 (Zone first, ID is the SQN).
+        val zoneId = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})\\s+ID\\s*[:=#-]?\\s*(\\d{4,8})(?!\\d)")
+            .find(normalized)
+        if (zoneId != null) {
+            return Pair(normalizeDigits(zoneId.groupValues[2]), normalizeZone(zoneId.groupValues[1]))
+        }
+
+        // Compact format UJ45246: the zone is letters and the trailing digits are SQN.
+        val compactZoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3})(\\d{4,8})(?!\\d)")
+            .find(normalized)
+        if (compactZoneFirst != null) {
+            return Pair(
+                normalizeDigits(compactZoneFirst.groupValues[2]),
+                normalizeZone(compactZoneFirst.groupValues[1])
+            )
+        }
+
+        // SQN first: 10536/G36, 9288-D2, 45246 UJ.
         val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})[\\s/_\\\\|,:;#-]+([A-Z]{1,3}\\d{0,3})(?![A-Z0-9])")
             .find(normalized)
         if (sqnFirst != null) {
@@ -92,15 +108,17 @@ object ContactCustomerMatcher {
             )
         }
 
-        // Zone-first examples: D2/9288 and UJ 45246. Require an uppercase
-        // zone token for whitespace-only separation so a person's name such
-        // as "Ali 10536/G36" cannot be mistaken for a zone.
-        val zoneFirst = Regex("(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})([\\s/_\\\\|,:;#-]+)(\\d{4,8})(?!\\d)")
+        // Zone first: UJ 45246, D2/9288, g34 10549. A lowercase token is
+        // accepted with whitespace only when it contains digits (e.g. g34),
+        // avoiding ordinary names such as "Ali 10536/G36".
+        val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})([\\s/_\\\\|,:;#-]+)(\\d{4,8})(?!\\d)")
             .find(normalized)
         if (zoneFirst != null) {
             val separator = zoneFirst.groupValues[2]
             val zoneToken = zoneFirst.groupValues[1]
-            if (separator.any { !it.isWhitespace() } || zoneToken == zoneToken.uppercase()) {
+            if (separator.any { !it.isWhitespace() } ||
+                zoneToken == zoneToken.uppercase() ||
+                zoneToken.any(Char::isDigit)) {
                 return Pair(
                     normalizeDigits(zoneFirst.groupValues[3]),
                     normalizeZone(zoneToken)
