@@ -63,7 +63,12 @@ class SwdInCallService : InCallService() {
             else -> "Wicitaan"
         }
         val (title, customerText) = customerSummary(number)
-        val fullText = if (customerText.isBlank()) "$stateText\nTel: $number" else "$stateText\n$customerText"
+        // Unknown or ambiguous callers stay silent; Android keeps its normal call UI.
+        if (customerText.isBlank()) {
+            manager.cancel(CALL_NOTIFICATION_ID)
+            return
+        }
+        val fullText = "$stateText\n$customerText"
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CALL_CHANNEL_ID)
         } else {
@@ -93,8 +98,8 @@ class SwdInCallService : InCallService() {
         val data = row.optJSONObject("customer_data") ?: JSONObject()
         val sqn = row.optString("sqn").ifBlank { data.optString("SQN", data.optString("sqn")) }
         val zone = sequenceOf(
-            row.optString("zone"), row.optString("Zone"), row.optString("ZONE"), row.optString("zoneName"),
-            data.optString("zone"), data.optString("Zone"), data.optString("ZONE"), data.optString("zoneName")
+            row.optString("zone"), row.optString("Zone"), row.optString("ZONE"), row.optString("zoneName"), row.optString("zone_name"),
+            data.optString("zone"), data.optString("Zone"), data.optString("ZONE"), data.optString("zoneName"), data.optString("zone_name"), data.optString("Zone Name")
         ).map { it.trim() }.firstOrNull { it.isNotBlank() }.orEmpty()
         val name = data.optString("name", data.optString("Name", "Macmiil")).ifBlank { "Macmiil" }
         val ah = numberValue(data, "ah", "AH", "previousReading", "previous_reading", "oldReading", "old_reading", "akhriskahore", "akhrishore")
@@ -113,31 +118,39 @@ class SwdInCallService : InCallService() {
         val paid = generationPaid(
             prefs.getString("payments_json", "[]") ?: "[]",
             data.optJSONArray("payments") ?: JSONArray(),
-            row.optString("owner_id"), sqn, start
+            row.optString("owner_id"), sqn, zone, start
         )
         val storedBalance = moneyRound((numberValue(data, "billed") ?: 0.0) - (numberValue(data, "paid") ?: 0.0))
-        val previousBalance = numberValue(data, "HH", "hhAdjustment", "hh")
-            ?: numberValue(data, "lastGenerationPreviousBalance")
-            ?: (storedBalance - charge + paid)
+        // HH is an adjustment, not the previous-generation RESTO.
+        val previousBalance = numberValue(
+            data, "lastGenerationPreviousBalance", "previousBalance", "previous_balance", "resto", "RESTO"
+        ) ?: (storedBalance - charge + paid)
         val remaining = moneyRound(previousBalance + charge - paid)
+        val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
         val details = buildList {
             add("SQN: $sqn")
             if (zone.isNotBlank()) add("Zone: $zone")
-            add("Akhris dambe: ${ad?.let { meter(it) } ?: "—"}")
+            add("AH: ${ah?.let { meter(it) } ?: "—"}")
+            add("AD: ${ad?.let { meter(it) } ?: "—"}")
+            add("Farqi: ${meter(difference)} m³")
+            add("Lacag cusub: $ ${money(charge)}")
             add("Lacag la bixiyey: $ ${money(paid)}")
             add("Haraa hore: $ ${money(previousBalance)}")
+            if (wg != null) add("WG: ${meter(wg)} m³")
             add("Haraaga hadda: $ ${money(remaining)}")
         }.joinToString(" • ")
         Pair("SOM WATER APP • $name", details)
     }.getOrElse { Pair("", "") }
 
-    private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, start: String): Double {
+    private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, zone: String, start: String): Double {
         var total = 0.0
         val ledger = JSONArray(ledgerJson)
         for (i in 0 until ledger.length()) {
             val p = ledger.optJSONObject(i) ?: continue
+            val paymentZone = p.optString("zone").ifBlank { p.optString("Zone") }
             if (p.optString("customer_owner_id") != ownerId ||
                 normalizeSqn(p.optString("customer_sqn")) != normalizeSqn(sqn) ||
+                (paymentZone.isNotBlank() && normalizeZone(paymentZone) != normalizeZone(zone)) ||
                 p.optBoolean("cancelled", false)) continue
             val date = p.optString("payment_date").ifBlank { p.optString("created_at") }.take(10)
             if (start.isNotBlank() && date < start) continue
@@ -164,6 +177,7 @@ class SwdInCallService : InCallService() {
 
     private fun moneyRound(value: Double): Double = round(value * 100.0) / 100.0
     private fun normalizeSqn(value: String): String = value.filter(Char::isDigit).trimStart('0')
+    private fun normalizeZone(value: String): String = value.uppercase().filter(Char::isLetterOrDigit)
     private fun meter(value: Double): String = DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.US)).format(value)
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 
