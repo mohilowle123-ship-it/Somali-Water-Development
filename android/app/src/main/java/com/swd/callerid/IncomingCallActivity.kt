@@ -19,6 +19,10 @@ class IncomingCallActivity : Activity() {
             setTurnScreenOn(true)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        )
         val title = intent.getStringExtra("caller_title") ?: "Macmiil"
         val details = intent.getStringExtra("caller_details") ?: "Xogta macmiilka lama helin."
         val root = LinearLayout(this).apply {
@@ -59,5 +63,14 @@ class IncomingCallActivity : Activity() {
             setOnClickListener { finish() }
         })
         setContentView(root)
+        window.setLayout(LinearLayout.LayoutParams.MATCH_PARENT, dp(440))
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.attributes = window.attributes.apply {
+            gravity = Gravity.TOP
+            y = dp(24)
+            dimAmount = 0.16f
+        }
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
