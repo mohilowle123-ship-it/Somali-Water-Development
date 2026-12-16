@@ -77,6 +77,18 @@ object ContactCustomerMatcher {
             return Pair(normalizeDigits(explicitSqn), normalizeZone(explicitZone))
         }
 
+        // Compact UJ45246 has no separator: keep the zone letters separate
+        // from the trailing SQN digits instead of greedily consuming digits
+        // into a numeric zone suffix.
+        val compactZoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3})(\\d{4,8})(?!\\d)")
+            .find(label)
+        if (compactZoneFirst != null) {
+            return Pair(
+                normalizeDigits(compactZoneFirst.groupValues[2]),
+                normalizeZone(compactZoneFirst.groupValues[1])
+            )
+        }
+
         val separators = "[\\s/_\\\\|,:;#-]*"
         val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,3}\\d{0,3})$separators(\\d{4,8})(?!\\d)")
             .find(label)
