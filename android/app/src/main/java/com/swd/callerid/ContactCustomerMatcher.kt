@@ -23,9 +23,13 @@ object ContactCustomerMatcher {
                 val sqn = row.optString("sqn").ifBlank {
                     data.optString("SQN", data.optString("sqn"))
                 }
-                val zone = sequenceOf("zone", "Zone", "ZONE", "zoneName")
-                    .map { data.optString(it).trim() }
-                    .firstOrNull { it.isNotBlank() }.orEmpty()
+                // The normalized table column is authoritative; customer_data is
+                // retained as a compatibility fallback for older cached records.
+                val zone = row.optString("zone").trim().ifBlank {
+                    sequenceOf("zone", "Zone", "ZONE", "zoneName")
+                        .map { data.optString(it).trim() }
+                        .firstOrNull { it.isNotBlank() }.orEmpty()
+                }
                 if (normalizeDigits(sqn) == pair.first && normalizeZone(zone) == pair.second) {
                     matches.add(row)
                 }
