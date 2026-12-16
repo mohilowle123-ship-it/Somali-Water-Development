@@ -26,7 +26,7 @@
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false"/>
             <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>
         </service>
-        <activity android:name=".IncomingCallActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+        <activity android:name=".IncomingCallActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"/>
         <service android:name=".IncomingCallService" android:permission="android.permission.BIND_SCREENING_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>
         </service>
