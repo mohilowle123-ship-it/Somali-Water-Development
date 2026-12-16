@@ -21,5 +21,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Compile Android debug APK
-        run: gradle -p android assembleDebug
+      - name: Run Caller ID unit tests and compile Android debug APK
+        run: gradle -p android testDebugUnitTest assembleDebug
