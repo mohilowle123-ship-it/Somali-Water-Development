@@ -14,7 +14,7 @@ function describeError(error: unknown): string {
     const value = error as Record<string, unknown>;
     const parts = [value.message, value.details, value.hint, value.code]
       .filter((part): part is string => typeof part === "string" && part.trim().length > 0);
-    return parts.join(" | ") || JSON.stringify(error);
+    return parts.join(" | ") || JSON.stringify(error) || String(error);
   }
   return String(error);
 }
