@@ -152,20 +152,15 @@ object ContactCustomerMatcher {
             )
         }
 
-        // Zone first: UJ 45246, D2/9288, g34 10549. A lowercase token is
-        // accepted with whitespace only when it contains digits (e.g. g34),
-        // avoiding ordinary names such as "Ali 10536/G36".
+        // Zone first: UJ 45246, D2/9288, g34 10549 and compound zones such as ALY-UJ 45246.
+        // The final customer lookup still requires an exact Zone + SQN pair.
         val zoneFirst = Regex("(?i)(?<![A-Z0-9])([A-Z]{1,10}(?:-[A-Z]{1,10})?\\d{0,3})([\\s/_\\\\|,:;#-]+)(\\d{4,8})(?!\\d)")
             .find(normalized)
         if (zoneFirst != null) {
-            val separator = zoneFirst.groupValues[2]
-            val zoneToken = zoneFirst.groupValues[1]
-            if (separator.any { !it.isWhitespace() } || zoneToken.isNotBlank()) {
-                return Pair(
-                    normalizeDigits(zoneFirst.groupValues[3]),
-                    normalizeZone(zoneToken)
-                )
-            }
+            return Pair(
+                normalizeDigits(zoneFirst.groupValues[3]),
+                normalizeZone(zoneFirst.groupValues[1])
+            )
         }
         return null
     }
