@@ -80,7 +80,8 @@ class SwdInCallService : InCallService() {
             .setCategory(Notification.CATEGORY_CALL)
             .setPriority(Notification.PRIORITY_MAX)
             .setContentTitle(title.ifBlank { "SOM WATER APP • $number" })
-            .setContentText(customerText.ifBlank { stateText })
+            .setContentText(customerText.substringBefore("\n").ifBlank { stateText })
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.BigTextStyle().bigText(fullText))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -127,6 +128,11 @@ class SwdInCallService : InCallService() {
         ) ?: (storedBalance - charge + paid)
         val remaining = moneyRound(previousBalance + charge - paid)
         val wg = numberValue(data, "WG", "waterGeneration", "waterGenerated", "generationTotal", "wdGuud", "wadartaGuud")
+        val preview = buildList {
+            add("SQN: $sqn")
+            if (zone.isNotBlank()) add("Zone: $zone")
+            add("Haraa: $ ${money(remaining)}")
+        }.joinToString(" • ")
         val details = buildList {
             add("SQN: $sqn")
             if (zone.isNotBlank()) add("Zone: $zone")
@@ -138,8 +144,8 @@ class SwdInCallService : InCallService() {
             add("Haraa hore: $ ${money(previousBalance)}")
             if (wg != null) add("WG: ${meter(wg)} m³")
             add("Haraaga hadda: $ ${money(remaining)}")
-        }.joinToString(" • ")
-        Pair("SOM WATER APP • $name", details)
+        }.joinToString("\n")
+        Pair("SOM WATER APP • $name", "$preview\n$details")
     }.getOrElse { Pair("", "") }
 
     private fun generationPaid(ledgerJson: String, legacyPayments: JSONArray, ownerId: String, sqn: String, zone: String, start: String): Double {
@@ -182,7 +188,7 @@ class SwdInCallService : InCallService() {
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     companion object {
-        private const val CALL_CHANNEL_ID = "swd_calls"
+        private const val CALL_CHANNEL_ID = "swd_calls_v2"
         private const val CALL_NOTIFICATION_ID = 93051
     }
 }
