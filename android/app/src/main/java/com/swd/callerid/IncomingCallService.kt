@@ -22,7 +22,7 @@ class IncomingCallService : CallScreeningService() {
         val matches = ContactCustomerMatcher.findMatches(this, number, customers)
         if (matches.isEmpty()) return
 
-        val channelId = "swd_calls"
+        val channelId = "swd_calls_v2"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "SWD wicitaannada", NotificationManager.IMPORTANCE_HIGH))
 
@@ -77,7 +77,10 @@ class IncomingCallService : CallScreeningService() {
             if (wg != null) details.add("WG • WD Guud: $ ${money(wg)}")
             details.add("LACAGTA LA BIXIYEY: $ ${money(paid)}")
             details.add("HARAAGA HADHAY: $ ${money(remaining)}")
-            text = details.joinToString("\n")
+            val preview = "SQN: $sqn" +
+                (if (zone.isNotBlank()) " • Zone: $zone" else "") +
+                " • Haraa: $ ${money(remaining)}"
+            text = preview + "\n" + details.joinToString("\n")
         } else {
             val sqns = matches.map { row ->
                 val data = row.optJSONObject("customer_data") ?: JSONObject()
@@ -96,7 +99,8 @@ class IncomingCallService : CallScreeningService() {
             .setCategory(Notification.CATEGORY_CALL)
             .setPriority(Notification.PRIORITY_MAX)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(text.substringBefore("\n"))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.BigTextStyle().bigText(text))
             // Heads-up banner only: never take over the screen or interrupt the dialer UI.
             .setAutoCancel(true)
