@@ -9,12 +9,14 @@ class ContactCustomerMatcherTest {
     fun acceptsZoneFirstContactLabels() {
         val labels = listOf(
             "UJ 45246", "UJ-45246", "UJ_45246", "UJ/45246", "UJ45246",
-            "D2 - 9288 Xasan", "g34 10549"
+            "D2 - 9288 Xasan", "g34 10549", "uj 45246", "aly-uj 45246"
         )
         labels.forEach { label ->
             val expected = when {
                 label.startsWith("D2") -> "9288" to "D2"
                 label.startsWith("g34") -> "10549" to "G34"
+                label.equals("uj 45246", ignoreCase = true) -> "45246" to "UJ"
+                label.equals("aly-uj 45246", ignoreCase = true) -> "45246" to "ALYUJ"
                 else -> "45246" to "UJ"
             }
             assertEquals(label, expected, ContactCustomerMatcher.parseSqnZone(label))
@@ -28,6 +30,8 @@ class ContactCustomerMatcherTest {
             "45246/UJ" to ("45246" to "UJ"),
             "10536/G36" to ("10536" to "G36"),
             "G36/10536" to ("10536" to "G36"),
+            "45246 ALY-UJ" to ("45246" to "ALYUJ"),
+            "ALY-UJ ID 45246" to ("45246" to "ALYUJ"),
             "D2/9288" to ("9288" to "D2"),
             "9288/D2" to ("9288" to "D2"),
             "9270 L30" to ("9270" to "L30"),
