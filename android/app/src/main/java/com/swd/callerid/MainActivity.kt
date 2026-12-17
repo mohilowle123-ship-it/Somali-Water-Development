@@ -35,6 +35,14 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; required for WebView file chooser result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                requestDefaultDialerRole()
+            } else {
+                Toast.makeText(this, "Oggolaanshaha Appear on top lama siin; Caller ID banner-ku ma soo muuqan karo.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode == 44) {
             requestScreeningRole()
             return
@@ -470,6 +478,25 @@ class MainActivity : Activity() {
     }
 
     private fun requestDefaultDialerRole() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Caller ID banner")
+                .setMessage("Si SOM WATER APP u muujiyo banner yar oo dusha shaashadda wicitaanka ah, oggolow 'Appear on top' / 'Display over other apps'. App-ku ma beddelayo shaashadda wicitaanka, mana bilaabayo wicitaan.")
+                .setNegativeButton("Hadda maya", null)
+                .setPositiveButton("Fur Settings") { _, _ ->
+                    try {
+                        startActivityForResult(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                            42
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Fur Settings > Apps > SOM WATER APP > Display over other apps.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT < 29) { requestScreeningRole(); return }
         val rm = getSystemService(RoleManager::class.java)
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
