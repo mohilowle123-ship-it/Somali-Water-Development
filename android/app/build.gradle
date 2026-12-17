@@ -49,4 +49,6 @@ android {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    // Use a real JSON implementation in local JVM unit tests instead of Android's mocked org.json stubs.
+    testImplementation 'org.json:json:20240303'
 }
