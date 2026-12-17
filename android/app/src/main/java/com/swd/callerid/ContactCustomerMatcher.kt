@@ -76,8 +76,16 @@ object ContactCustomerMatcher {
         }.getOrElse { emptyList() }
     }
 
-    private fun normalizePhone(value: String): String =
-        value.filter(Char::isDigit).trimStart('0')
+    // Normalize Somali local (0XXXXXXXXX / XXXXXXXXX) and international
+    // (+252XXXXXXXXX) numbers to the same national significant number.
+    private fun normalizePhone(value: String): String {
+        val digits = value.filter(Char::isDigit).trimStart('0')
+        return if (digits.startsWith("252") && digits.length > 9) {
+            digits.removePrefix("252")
+        } else {
+            digits
+        }
+    }
 
     // Read every phone-contact label. Duplicate cards are safe only when they
     // agree on the same normalized Zone + SQN pair.
