@@ -13,8 +13,13 @@ object ContactCustomerMatcher {
 
     fun findMatches(context: Context, number: String, customerJson: String): List<JSONObject> {
         val pairs = contactLabels(context, number).mapNotNull(::parseSqnZone).distinct()
-        // A phone number with conflicting saved Zone/SQN labels is ambiguous.
-        if (pairs.size != 1) return emptyList()
+        // Conflicting saved Zone/SQN labels are unsafe: never guess or fall
+        // back to phone matching when the contact cards disagree.
+        if (pairs.size > 1) return emptyList()
+        // If no contact label contains a usable Zone + SQN pair, use the
+        // customer's saved phone field as a conservative fallback. A single
+        // exact phone match is required; duplicates remain silent.
+        if (pairs.isEmpty()) return findPhoneMatches(customerJson, number)
         val pair = pairs.single()
         return runCatching {
             val rows = JSONArray(customerJson)
@@ -42,6 +47,37 @@ object ContactCustomerMatcher {
             if (matches.size == 1) matches else emptyList()
         }.getOrElse { emptyList() }
     }
+
+    internal fun findPhoneMatches(customerJson: String, incomingNumber: String): List<JSONObject> {
+        val target = normalizePhone(incomingNumber)
+        if (target.length < 7) return emptyList()
+        return runCatching {
+            val rows = JSONArray(customerJson)
+            val matches = mutableListOf<JSONObject>()
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                if (isAdminDuplicateImport(row)) continue
+                val data = row.optJSONObject("customer_data") ?: JSONObject()
+                val savedPhone = firstNonBlank(
+                    data.optString("tel"), data.optString("phone"), data.optString("mobile"),
+                    data.optString("telephone"), data.optString("Tel"), data.optString("Phone"),
+                    data.optString("Mobile"), data.optString("Telephone")
+                )
+                val saved = normalizePhone(savedPhone)
+                val same = if (target.length >= 9 && saved.length >= 9) {
+                    target.takeLast(9) == saved.takeLast(9)
+                } else {
+                    target == saved
+                }
+                if (same) matches.add(row)
+            }
+            // Never select one arbitrarily when a phone is shared by records.
+            if (matches.size == 1) matches else emptyList()
+        }.getOrElse { emptyList() }
+    }
+
+    private fun normalizePhone(value: String): String =
+        value.filter(Char::isDigit).trimStart('0')
 
     // Read every phone-contact label. Duplicate cards are safe only when they
     // agree on the same normalized Zone + SQN pair.
