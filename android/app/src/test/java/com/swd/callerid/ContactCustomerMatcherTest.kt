@@ -29,6 +29,7 @@ class ContactCustomerMatcherTest {
             "45246 UJ" to ("45246" to "UJ"),
             "45246/UJ" to ("45246" to "UJ"),
             "10536/G36" to ("10536" to "G36"),
+            "Xasan 10536/G36" to ("10536" to "G36"),
             "G36/10536" to ("10536" to "G36"),
             "45246 ALY-UJ" to ("45246" to "ALYUJ"),
             "ALY-UJ ID 45246" to ("45246" to "ALYUJ"),
