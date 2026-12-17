@@ -5,6 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.telecom.Call
 import android.telecom.InCallService
 import org.json.JSONArray
@@ -49,9 +53,21 @@ class SwdInCallService : InCallService() {
     private fun showCallBanner(call: Call) {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CALL_CHANNEL_ID, "SWD Caller ID", NotificationManager.IMPORTANCE_HIGH)
-            )
+            val channel = NotificationChannel(
+                CALL_CHANNEL_ID, "SWD Caller ID", NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Macluumaadka macaamiisha marka wicitaan socdo"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 250, 120, 250)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+            manager.createNotificationChannel(channel)
         }
         val number = call.details.handle?.schemeSpecificPart.orEmpty().ifBlank { "Lambar qarsoon" }
         val stateText = when (call.state) {
@@ -83,8 +99,10 @@ class SwdInCallService : InCallService() {
             .setContentText(customerText.substringBefore("\n").ifBlank { stateText })
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.BigTextStyle().bigText(fullText))
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(false)
             .setOngoing(true)
+            .setDefaults(Notification.DEFAULT_ALL)
+            .setTicker("SOM WATER APP • Caller ID")
             .build()
         manager.notify(CALL_NOTIFICATION_ID, notification)
     }
@@ -188,7 +206,7 @@ class SwdInCallService : InCallService() {
     private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     companion object {
-        private const val CALL_CHANNEL_ID = "swd_calls_v2"
+        private const val CALL_CHANNEL_ID = "swd_calls_v3"
         private const val CALL_NOTIFICATION_ID = 93051
     }
 }
