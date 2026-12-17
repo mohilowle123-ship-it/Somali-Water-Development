@@ -117,7 +117,7 @@ object ContactCustomerMatcher {
         val normalized = normalizeLabelDigits(label)
 
         // Explicit labels: Zone UJ SQN 45246; SQN:45246 Zone:UJ.
-        val explicitZone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*((?:[A-Z]{1,3}\\d{0,3}|[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}))\\b")
+        val explicitZone = Regex("(?i)\\bzone\\s*[:=#-]?\\s*((?:[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}|[A-Z]{1,3}\\d{0,3}))\\b")
             .find(normalized)?.groupValues?.get(1)
         val explicitSqn = Regex("(?i)\\b(?:sqn|id)\\s*[:=#-]?\\s*(\\d{4,8})\\b")
             .find(normalized)?.groupValues?.get(1)
@@ -126,7 +126,7 @@ object ContactCustomerMatcher {
         }
 
         // Legacy contact format: G22 ID 43429 (Zone first, ID is the SQN).
-        val zoneId = Regex("(?i)(?<![A-Z0-9])((?:[A-Z]{1,3}\\d{0,3}|[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}))\\s+ID\\s*[:=#-]?\\s*(\\d{4,8})(?!\\d)")
+        val zoneId = Regex("(?i)(?<![A-Z0-9])((?:[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}|[A-Z]{1,3}\\d{0,3}))\\s+ID\\s*[:=#-]?\\s*(\\d{4,8})(?!\\d)")
             .find(normalized)
         if (zoneId != null) {
             return Pair(normalizeDigits(zoneId.groupValues[2]), normalizeZone(zoneId.groupValues[1]))
@@ -143,7 +143,7 @@ object ContactCustomerMatcher {
         }
 
         // SQN first: 10536/G36, 9288-D2, 45246 UJ.
-        val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})[\\s/_\\\\|,:;#-]+((?:[A-Z]{1,3}\\d{0,3}|[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}))(?![A-Z0-9])")
+        val sqnFirst = Regex("(?i)(?<!\\d)(\\d{4,8})[\\s/_\\\\|,:;#-]+((?:[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}|[A-Z]{1,3}\\d{0,3}))(?![A-Z0-9])")
             .find(normalized)
         if (sqnFirst != null) {
             return Pair(
@@ -154,7 +154,7 @@ object ContactCustomerMatcher {
 
         // Zone first: UJ 45246, D2/9288, g34 10549 and compound zones such as ALY-UJ 45246.
         // The final customer lookup still requires an exact Zone + SQN pair.
-        val zoneFirst = Regex("(?i)(?<![A-Z0-9])((?:[A-Z]{1,3}\\d{0,3}|[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}))([\\s/_\\\\|,:;#-]+)(\\d{4,8})(?!\\d)")
+        val zoneFirst = Regex("(?i)(?<![A-Z0-9])((?:[A-Z]{1,10}-[A-Z]{1,10}\\d{0,3}|[A-Z]{1,3}\\d{0,3}))([\\s/_\\\\|,:;#-]+)(\\d{4,8})(?!\\d)")
             .find(normalized)
         if (zoneFirst != null) {
             return Pair(
