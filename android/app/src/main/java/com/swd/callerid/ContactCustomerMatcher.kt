@@ -173,7 +173,7 @@ object ContactCustomerMatcher {
     }
 
     private fun firstNonBlank(vararg values: String): String =
-        values.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        values.firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.trim().orEmpty()
 
     private fun normalizeLabelDigits(value: String): String = buildString {
         value.forEach { ch ->
