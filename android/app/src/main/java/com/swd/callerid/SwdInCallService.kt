@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.VibrationEffect
@@ -24,6 +25,7 @@ object ActiveCallSession {
 }
 
 class SwdInCallService : InCallService() {
+    private val callerIdOverlay by lazy(LazyThreadSafetyMode.NONE) { CallerIdOverlay(this) }
     private val callbacks = ConcurrentHashMap<Call, Call.Callback>()
 
     override fun onCallAdded(call: Call) {
@@ -32,10 +34,16 @@ class SwdInCallService : InCallService() {
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
                 if (state == Call.STATE_DISCONNECTED || state == Call.STATE_DISCONNECTING) {
+                    callerIdOverlay.hide()
                     getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
                 } else {
                     showCallBanner(call)
                 }
+            }
+
+            override fun onDetailsChanged(call: Call, details: Call.Details) {
+                // Telecom can deliver the phone number after onCallAdded.
+                showCallBanner(call)
             }
         }
         callbacks[call] = callback
@@ -46,7 +54,10 @@ class SwdInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         if (ActiveCallSession.call === call) ActiveCallSession.call = null
-        if (callbacks.isEmpty()) getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+        if (callbacks.isEmpty()) {
+            callerIdOverlay.hide()
+            getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+        }
         super.onCallRemoved(call)
     }
 
@@ -81,10 +92,17 @@ class SwdInCallService : InCallService() {
         val (title, customerText) = customerSummary(number)
         // Unknown or ambiguous callers stay silent; Android keeps its normal call UI.
         if (customerText.isBlank()) {
+            callerIdOverlay.hide()
             manager.cancel(CALL_NOTIFICATION_ID)
             return
         }
         val fullText = "$stateText\n$customerText"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            callerIdOverlay.show(title.ifBlank { "SOM WATER APP • $number" }, fullText)
+            manager.cancel(CALL_NOTIFICATION_ID)
+            return
+        }
+        callerIdOverlay.hide()
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CALL_CHANNEL_ID)
         } else {
