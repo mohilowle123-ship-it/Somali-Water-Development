@@ -59,6 +59,32 @@ class ContactCustomerMatcherTest {
     }
 
     @Test
+    fun fallsBackToOneUniqueSavedCustomerPhoneWhenContactHasNoZoneSqn() {
+        val customers = """[
+            {"owner_id":"collector-a","sqn":"45246","zone":"UJ","customer_data":{"name":"Customer A","phone":"+252 61 2345678"}},
+            {"owner_id":"collector-b","sqn":"9288","zone":"D2","customer_data":{"name":"Customer B","phone":"0619999999"}}
+        ]"""
+        val matches = ContactCustomerMatcher.findPhoneMatches(customers, "0612345678")
+        assertEquals(1, matches.size)
+        assertEquals("45246", matches.single().optString("sqn"))
+    }
+
+    @Test
+    fun doesNotGuessWhenPhoneMatchesMultipleCustomers() {
+        val customers = """[
+            {"owner_id":"collector-a","sqn":"45246","zone":"UJ","customer_data":{"phone":"+252 61 2345678"}},
+            {"owner_id":"collector-b","sqn":"9288","zone":"D2","customer_data":{"phone":"0612345678"}}
+        ]"""
+        assertEquals(0, ContactCustomerMatcher.findPhoneMatches(customers, "0612345678").size)
+    }
+
+    @Test
+    fun phoneFallbackIgnoresMalformedDataAndShortNumbers() {
+        assertEquals(0, ContactCustomerMatcher.findPhoneMatches("not-json", "0612345678").size)
+        assertEquals(0, ContactCustomerMatcher.findPhoneMatches("[]", "12345").size)
+    }
+
+    @Test
     fun ignoresLabelsWithoutAZoneAndSqnPair() {
         assertNull(ContactCustomerMatcher.parseSqnZone("Xasan Macmiil"))
         assertNull(ContactCustomerMatcher.parseSqnZone("45246"))
