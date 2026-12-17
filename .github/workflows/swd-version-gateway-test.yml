@@ -5,6 +5,7 @@ on:
       - 'index.html'
       - 'android/**'
       - 'supabase/functions/swd-version-gateway/**'
+      - 'supabase/functions/clever-processor/**'
       - '.github/workflows/swd-version-gateway-test.yml'
   push:
     branches:
@@ -26,6 +27,8 @@ jobs:
           deno-version: v2.x
       - name: Test gateway allow and deny rules
         run: deno test --allow-env supabase/functions/swd-version-gateway/index_test.ts
+      - name: Type-check admin user-data function
+        run: deno check supabase/functions/clever-processor/index.ts
   android-build:
     runs-on: ubuntu-latest
     steps:
