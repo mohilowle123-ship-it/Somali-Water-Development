@@ -35,6 +35,14 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; required for WebView file chooser result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                requestDefaultDialerRole()
+            } else {
+                Toast.makeText(this, "Oggolaanshaha Appear on top lama siin; Caller ID banner-ku ma soo muuqan karo.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode == 44) {
             requestScreeningRole()
             return
@@ -55,7 +63,8 @@ class MainActivity : Activity() {
     }
 
     private val supabaseUrl = "https://talceoqilveayzmltprn.supabase.co"
-    private val publishableKey = "sb_publishable_AVVv9R35G6wTHrVQxjQrgg_lSSdsoYH"
+    private val publishableKey = "sb_publishable_yP1gWnWD1Xcf2t9Nf1Oemw_BbBNpHJv"
+    private val gatewayUrl = "$supabaseUrl/functions/v1/swd-version-gateway"
     private val prefs by lazy { getSharedPreferences("swd", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,6 +280,12 @@ class MainActivity : Activity() {
 
     private inner class SwdAndroidBridge {
         @JavascriptInterface
+        fun getAppVersionCode(): Int = 1
+
+        @JavascriptInterface
+        fun getAppVersionName(): String = "1.0.0"
+
+        @JavascriptInterface
         fun sendSms(number: String, body: String) {
             runOnUiThread { openSmsComposer(number, body) }
         }
@@ -437,7 +452,7 @@ class MainActivity : Activity() {
         if (needed.isNotEmpty()) {
             requestPermissions(needed.toTypedArray(), 45)
         } else {
-            requestFullScreenCallerPermission()
+            Toast.makeText(this, "Oggolaanshaha Caller ID waa diyaar. Wicitaannada waxay ahaanayaan shaashadda telefoonka caadiga ah.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -447,12 +462,41 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 45 && android.os.Build.VERSION.SDK_INT >= 34) {
-            requestFullScreenCallerPermission()
+        if (requestCode == 45) {
+            val contactsGranted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = android.os.Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val phoneGranted = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+            val message = when {
+                !contactsGranted -> "READ_CONTACTS lama oggolaan; Caller ID ma akhrin karo SQN iyo Zone-ka Contacts-ka."
+                !notificationsGranted -> "Notifications lama oggolaan; banner-ka Caller ID ma soo bixi karo ilaa aad oggolaato."
+                !phoneGranted -> "CALL_PHONE lama oggolaan; wicitaan ka bilaabma SOM WATER APP ma shaqayn karo."
+                else -> "Oggolaanshaha Caller ID waa diyaar. Shaashadda telefoonka caadiga ah lama beddelayo."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun requestDefaultDialerRole() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Caller ID banner")
+                .setMessage("Si SOM WATER APP u muujiyo banner yar oo dusha shaashadda wicitaanka ah, oggolow 'Appear on top' / 'Display over other apps'. App-ku ma beddelayo shaashadda wicitaanka, mana bilaabayo wicitaan.")
+                .setNegativeButton("Hadda maya", null)
+                .setPositiveButton("Fur Settings") { _, _ ->
+                    try {
+                        startActivityForResult(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                            42
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Fur Settings > Apps > SOM WATER APP > Display over other apps.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT < 29) { requestScreeningRole(); return }
         val rm = getSystemService(RoleManager::class.java)
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
@@ -467,20 +511,6 @@ class MainActivity : Activity() {
         if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING))
             startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 41)
         else requestCallPermission()
-    }
-
-    private fun requestFullScreenCallerPermission() {
-        if (android.os.Build.VERSION.SDK_INT < 34) return
-        val manager = getSystemService(android.app.NotificationManager::class.java)
-        if (manager.canUseFullScreenIntent()) return
-        AlertDialog.Builder(this)
-            .setTitle("Oggolow shaashadda Caller ID")
-            .setMessage("Si magaca macmiilka iyo lacagtiisu uga soo muuqdaan shaashadda marka uu ku soo waco, oggolow full-screen caller notification.")
-            .setNegativeButton("Hadda ma aha", null)
-            .setPositiveButton("Fur Settings") { _, _ ->
-                try { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
-                catch (_: Exception) { Toast.makeText(this, "Ka fur App info > Notifications > Full-screen notifications.", Toast.LENGTH_LONG).show() }
-            }.show()
     }
 
     private fun signInAndSync(email: String, password: String): Pair<Int, Int> {
@@ -522,8 +552,8 @@ class MainActivity : Activity() {
         // owner_id is required to distinguish the same SQN belonging to different collectors.
         // Active superadmins receive all customer rows through the dedicated SELECT RLS policy;
         // regular collectors continue to receive only their own rows.
-        val rows = requestAllArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,customer_data&order=sqn.asc", token)
-        val payments = requestAllArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,amount,cancelled,payment_date,created_at&order=payment_date.desc,created_at.desc", token)
+        val rows = requestAllArray("$supabaseUrl/rest/v1/swd_customers?select=owner_id,sqn,zone,customer_data&order=sqn.asc", token)
+        val payments = requestAllArray("$supabaseUrl/rest/v1/swd_payments?select=customer_owner_id,customer_sqn,zone,amount,cancelled,payment_date,created_at&order=payment_date.desc,created_at.desc", token)
         prefs.edit()
             .putString("customers_json",rows.toString())
             .putString("payments_json",payments.toString())
@@ -547,16 +577,23 @@ class MainActivity : Activity() {
     private fun requestObject(url: String, body: String, token: String?): JSONObject = JSONObject(http(url, "POST", body, token))
     private fun requestArray(url: String, token: String): JSONArray = JSONArray(http(url, "GET", null, token))
     private fun http(url: String, method: String, body: String?, token: String?): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val original = URL(url)
+        val route = original.path.trimStart('/') + (original.query?.let { "?$it" } ?: "")
+        val conn = URL("$gatewayUrl/$route").openConnection() as HttpURLConnection
         conn.requestMethod=method; conn.connectTimeout=20000; conn.readTimeout=30000
         conn.setRequestProperty("apikey",publishableKey)
         conn.setRequestProperty("Authorization","Bearer " + (token ?: publishableKey))
         conn.setRequestProperty("Content-Type","application/json")
+        conn.setRequestProperty("x-swd-client-platform","android")
+        conn.setRequestProperty("x-swd-app-id",packageName)
+        conn.setRequestProperty("x-swd-app-version-code","1")
+        conn.setRequestProperty("x-swd-app-version-name","1.0.0")
         if(body!=null){ conn.doOutput=true; conn.outputStream.use { it.write(body.toByteArray()) } }
         val code=conn.responseCode
         val stream=if(code in 200..299) conn.inputStream else conn.errorStream
         val raw=stream.bufferedReader().use { it.readText() }
         conn.disconnect()
+        if(code == 426 && raw.contains("SWD_APP_UPDATE_REQUIRED")) throw IllegalStateException("App-kan waa duug. Fadlan rakib SOM WATER APP 1.0.0.")
         if(code !in 200..299) throw IllegalStateException("HTTP " + code + ": " + raw)
         return raw
     }

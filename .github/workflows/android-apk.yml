@@ -1,7 +1,14 @@
-name: Build SOM WATER APP signed Android update
+name: Build SOM WATER APP 1.0.0 signed Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - release/som-water-app-new-identity
+      - release/som-water-app-1.0.0-gateway-rollout
 
 permissions:
   contents: read
@@ -73,13 +80,33 @@ jobs:
           SWD_KEY_PASSWORD: ${{ secrets.SWD_KEY_PASSWORD }}
         run: gradle -p android assembleRelease
 
-      - name: Verify APK exists
-        run: test -s android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify new app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q "applicationId 'com.swd.somwaterapp'" android/app/build.gradle
+          grep -q "versionCode 1" android/app/build.gradle
+          grep -q "versionName '1.0.0'" android/app/build.gradle
+          test -s android/app/build/outputs/apk/release/app-release.apk
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          "$BUILD_TOOLS/apksigner" verify --verbose android/app/build/outputs/apk/release/app-release.apk
+          CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk)"
+          printf '%s\\n' "$CERT_OUTPUT"
+          EXPECTED_CERT="fbb80da1671196ef31f6f8dd56136efcfcfa7062648ba9aac0b2d1e4c35edcf2"
+          ACTUAL_CERT="$(printf '%s\\n' "$CERT_OUTPUT" | sed -n 's/.*certificate SHA-256 digest: *//Ip' | tr '[:upper:]' '[:lower:]' | head -n 1)"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK signing certificate does not match the approved SOM WATER APP release certificate."
+            echo "Expected certificate SHA-256: $EXPECTED_CERT"
+            echo "Actual certificate SHA-256: ${ACTUAL_CERT:-NOT_FOUND}"
+            exit 1
+          fi
+          "$BUILD_TOOLS/aapt" dump badging android/app/build/outputs/apk/release/app-release.apk | grep -F "package: name='com.swd.somwaterapp' versionCode='1' versionName='1.0.0'"
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: SOM-WATER-APP-1.9.5-SIGNED
+          name: SOM-WATER-APP-1.0.0-NEW-APP-SIGNED
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 

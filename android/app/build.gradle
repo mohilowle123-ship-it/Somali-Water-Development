@@ -8,11 +8,11 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.swd.callerid'
+        applicationId 'com.swd.somwaterapp'
         minSdk 29
         targetSdk 35
-        versionCode 15
-        versionName '1.9.5'
+        versionCode 1
+        versionName '1.0.0'
     }
 
     signingConfigs {
@@ -45,4 +45,10 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // Use a real JSON implementation in local JVM unit tests instead of Android's mocked org.json stubs.
+    testImplementation 'org.json:json:20240303'
 }
