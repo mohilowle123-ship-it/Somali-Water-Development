@@ -5,6 +5,12 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-pr-build.yml"
+  push:
+    branches:
+      - "release/som-water-app-1.0.0-gateway-rollout"
+    paths:
+      - "android/**"
+      - ".github/workflows/android-pr-build.yml"
 
 permissions:
   contents: read
